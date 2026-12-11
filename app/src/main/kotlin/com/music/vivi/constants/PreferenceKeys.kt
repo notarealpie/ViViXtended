@@ -588,6 +588,7 @@ val HistoryDuration = floatPreferencesKey("historyDuration")
 
 val PlayerButtonsStyleKey = stringPreferencesKey("player_buttons_style")
 val PlayerBackgroundStyleKey = stringPreferencesKey("playerBackgroundStyle")
+val AppleMusicFitImageKey = booleanPreferencesKey("appleMusicFitImage")
 val MiniPlayerBackgroundStyleKey = stringPreferencesKey("miniPlayerBackgroundStyle")
 val PillTopBarKey = booleanPreferencesKey("pillTopBar")
 val MiniPlayerMorphingArtworkKey = booleanPreferencesKey("miniPlayerMorphingArtwork")
