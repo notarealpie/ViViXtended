@@ -57,6 +57,7 @@ import com.music.vivi.constants.CropAlbumArtKey
 import com.music.vivi.constants.HidePlayerStatusBarKey
 import com.music.vivi.constants.HidePlayerThumbnailKey
 import com.music.vivi.constants.PlayerBackgroundStyle
+import com.music.vivi.constants.AppleMusicFitImageKey
 import com.music.vivi.constants.PlayerBackgroundStyleKey
 import com.music.vivi.constants.PlayerButtonsStyle
 import com.music.vivi.constants.PlayerButtonsStyleKey
@@ -111,6 +112,10 @@ fun PlayerAppearanceSettings(
     val (playerBackground, onPlayerBackgroundChange) = rememberEnumPreference(
         PlayerBackgroundStyleKey,
         defaultValue = ViViXDefaults.PLAYER_BACKGROUND_STYLE,
+    )
+    val (appleMusicFitImage, onAppleMusicFitImageChange) = rememberPreference(
+        AppleMusicFitImageKey,
+        defaultValue = false,
     )
     val (playerButtonsStyle, onPlayerButtonsStyleChange) = rememberEnumPreference(
         PlayerButtonsStyleKey,
@@ -330,6 +335,32 @@ fun PlayerAppearanceSettings(
                     searchKey = R.string.player_background_style,
                     description = { Text(playerBackgroundStyleLabel(playerBackground)) },
                     onClick = { showPlayerBackgroundSheet = true },
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.image),
+                    title = { Text(stringResource(R.string.apple_music_fit_image)) },
+                    searchKey = R.string.apple_music_fit_image,
+                    description = { Text(stringResource(R.string.apple_music_fit_image_desc)) },
+                    enabled = !useNewPlayerDesign && playerBackground == PlayerBackgroundStyle.APPLE_MUSIC,
+                    trailingContent = {
+                        Switch(
+                            checked = appleMusicFitImage,
+                            onCheckedChange = onAppleMusicFitImageChange,
+                            enabled = !useNewPlayerDesign && playerBackground == PlayerBackgroundStyle.APPLE_MUSIC,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (appleMusicFitImage) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = if (!useNewPlayerDesign && playerBackground == PlayerBackgroundStyle.APPLE_MUSIC) {
+                        { onAppleMusicFitImageChange(!appleMusicFitImage) }
+                    } else null
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.palette),
