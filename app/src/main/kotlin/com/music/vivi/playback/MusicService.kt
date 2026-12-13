@@ -3009,7 +3009,7 @@ class MusicService :
         if (targetPos > 0L) {
             player.seekTo(currentIndex, targetPos)
         }
-        if (player.playbackState == STATE_IDLE || player.playbackState == STATE_ENDED) {
+        if (player.playbackState == STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
             player.prepare()
         }
         player.playWhenReady = wasPlaying
