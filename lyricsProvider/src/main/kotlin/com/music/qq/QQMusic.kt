@@ -393,16 +393,22 @@ object QQMusic {
                 words.add(offsets[i] to renderedText)
             }
 
-            val renderedLine = if (words.isNotEmpty()) {
-                EngineSupport.lrcTimestamp(lineStart) + words.joinToString("") { (start, wordText) ->
-                    "<${EngineSupport.lrcTimestamp(start).removeSurrounding("[", "]}>}$wordText"
+            val renderedLine = StringBuilder(EngineSupport.lrcTimestamp(lineStart))
+            if (words.isNotEmpty()) {
+                for ((wordStart, wordText) in words) {
+                    renderedLine.append("<")
+                    renderedLine.append(
+                        EngineSupport.lrcTimestamp(wordStart).removeSurrounding("[", "]")
+                    )
+                    renderedLine.append(">")
+                    renderedLine.append(wordText)
                 }
             } else {
                 val stripped = wordRegex.replace(content, "").trim()
                 if (stripped.isEmpty()) continue
-                EngineSupport.lrcTimestamp(lineStart) + stripped
+                renderedLine.append(stripped)
             }
-            lines.add(ParsedLine(lineStart, renderedLine))
+            lines.add(ParsedLine(lineStart, renderedLine.toString()))
         }
         if (lines.isEmpty()) return null
         return lines.sortedBy { it.start }.joinToString("\n") { it.rendered }
