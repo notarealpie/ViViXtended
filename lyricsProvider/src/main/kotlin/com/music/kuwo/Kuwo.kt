@@ -272,7 +272,7 @@ object Kuwo {
             if (raw.words.isEmpty()) {
                 head + raw.text
             } else {
-                head + raw.words.joinToString("") { (_, wordStart, wordText) ->
+                head + raw.words.joinToString("") { (wordStart, _, wordText) ->
                     val shiftedWord = (wordStart + fileOffsetMs).coerceAtLeast(0L)
                     "<${EngineSupport.lrcTimestamp(shiftedWord).removeSurrounding("[", "]")}>$wordText"
                 }

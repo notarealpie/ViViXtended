@@ -45,8 +45,13 @@ object LyricsProviderRegistry {
     fun getProviderByName(name: String): LyricsProvider? = providerMap[name]
 
     fun deserializeProviderOrder(orderString: String): List<String> {
-        if (orderString.isBlank()) return getDefaultProviderOrder()
-        return orderString.split(",").map { it.trim() }.filter { it in providerNames }
+        val defaultOrder = getDefaultProviderOrder()
+        if (orderString.isBlank()) return defaultOrder
+        val saved = orderString.split(",")
+            .map { it.trim() }
+            .filter { it in providerNames }
+            .distinct()
+        return saved + defaultOrder.filter { it !in saved }
     }
 
     fun serializeProviderOrder(providers: List<String>): String =

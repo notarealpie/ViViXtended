@@ -86,11 +86,24 @@ object LunaBeat {
 
     private fun searchIndex(songs: List<Song>, title: String, artist: String): List<Song> {
         val normalizedTitle = normalize(title)
-        val normalizedArtist = normalize(artist)
         if (normalizedTitle.isEmpty()) return emptyList()
+        val candidateArtists = buildSet {
+            val full = normalize(artist)
+            if (full.isNotEmpty()) add(full)
+            val clean = normalize(EngineSupport.cleanArtist(artist))
+            if (clean.isNotEmpty()) add(clean)
+            artist.split(Regex("\\s*(?:,|&|/|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b)\\s*", RegexOption.IGNORE_CASE))
+                .map { normalize(it) }
+                .filter { it.isNotEmpty() }
+                .forEach { add(it) }
+        }
+        if (candidateArtists.isEmpty()) return emptyList()
         return songs.filter { song ->
             normalize(song.title) == normalizedTitle &&
-                song.artists.any { normalize(it) == normalizedArtist }
+                song.artists.any { a ->
+                    val norm = normalize(a)
+                    norm.isNotEmpty() && norm in candidateArtists
+                }
         }
     }
 
