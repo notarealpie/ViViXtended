@@ -73,4 +73,13 @@ class LyricsRankingTest {
         assertNull(LyricsRanking.matchScore("Real Song", "Real Artist", 200, "Album", candidate("x", 0)))
         assertTrue(scored(candidate("x", 0), 0, null).credible)
     }
+
+    @Test
+    fun deserializeProviderOrderAppendsMissingDefaults() {
+        val restored = LyricsProviderRegistry.deserializeProviderOrder("LrcLib,Kugou,LrcLib")
+        assertEquals(listOf("LrcLib", "Kugou"), restored.take(2))
+        assertTrue("AMLL" in restored)
+        assertTrue("QQ" in restored)
+        assertEquals(LyricsProviderRegistry.getDefaultProviderOrder().size, restored.size)
+    }
 }

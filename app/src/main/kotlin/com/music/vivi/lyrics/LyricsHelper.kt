@@ -329,23 +329,25 @@ constructor(
             return
         }
 
-        val allResult = mutableListOf<LyricsResult>()
+        val allResult = java.util.Collections.synchronizedList(mutableListOf<LyricsResult>())
         val providers = resolveLyricsProviders()
-        currentLyricsJob = CoroutineScope(SupervisorJob()).launch {
-            providers.forEach { provider ->
-                if (provider.isEnabled(context)) {
+        currentLyricsJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            providers.filter { it.isEnabled(context) }.map { provider ->
+                async {
                     try {
-                        provider.getAllLyrics(mediaId, songTitle, songArtists, duration, album) { lyrics ->
-                            val result = LyricsResult(provider.name, lyrics)
-                            allResult += result
-                            callback(result)
+                        withTimeoutOrNull(8000L) {
+                            provider.getAllLyrics(mediaId, songTitle, songArtists, duration, album) { lyrics ->
+                                val result = LyricsResult(provider.name, lyrics)
+                                allResult += result
+                                callback(result)
+                            }
                         }
                     } catch (e: Exception) {
                         reportException(e)
                     }
                 }
-            }
-            cache.put(cacheKey, allResult)
+            }.forEach { it.await() }
+            cache.put(cacheKey, allResult.toList())
         }
 
         currentLyricsJob?.join()
