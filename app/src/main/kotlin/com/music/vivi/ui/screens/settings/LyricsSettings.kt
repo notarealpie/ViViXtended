@@ -209,7 +209,7 @@ fun LyricsSettings(
         )
     }
 
-    if (showProviderPrioritySheet) {
+    if (showProviderPrioritySheet && !lyricsPrioritizeSyncAccuracy) {
         val defaultOrder = LyricsProviderRegistry.getDefaultProviderOrder()
         val enabledProviders = setOfNotNull(
             "YouTubeMusic".takeIf { enableYouTubeLyrics },
@@ -293,12 +293,15 @@ fun LyricsSettings(
                 ) {
                     DraggableLyricsProviderList(
                         items = draggableItems,
+                        enabled = !lyricsPrioritizeSyncAccuracy,
                         onItemsReordered = { reordered ->
-                            val enabledOrder = reordered.map { it.id }
-                            val rest = normalizedOrder.filter { it !in enabledProviders }
-                            onLyricsProviderOrderChange(
-                                LyricsProviderRegistry.serializeProviderOrder(enabledOrder + rest)
-                            )
+                            if (!lyricsPrioritizeSyncAccuracy) {
+                                val enabledOrder = reordered.map { it.id }
+                                val rest = normalizedOrder.filter { it !in enabledProviders }
+                                onLyricsProviderOrderChange(
+                                    LyricsProviderRegistry.serializeProviderOrder(enabledOrder + rest)
+                                )
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -438,14 +441,20 @@ fun LyricsSettings(
                     title = { Text(stringResource(R.string.lyrics_provider_priority)) },
                     searchKey = R.string.lyrics_provider_priority,
                     description = { Text(stringResource(R.string.lyrics_provider_priority_desc)) },
-                    onClick = { showProviderPrioritySheet = true },
+                    enabled = !lyricsPrioritizeSyncAccuracy,
+                    onClick = if (!lyricsPrioritizeSyncAccuracy) {
+                        { showProviderPrioritySheet = true }
+                    } else null,
                 ),
                 lyricsSwitchItem(
                     iconRes = R.drawable.lyrics,
                     titleRes = R.string.lyrics_prioritize_sync_accuracy,
                     descRes = R.string.lyrics_prioritize_sync_accuracy_desc,
                     checked = lyricsPrioritizeSyncAccuracy,
-                    onCheckedChange = onLyricsPrioritizeSyncAccuracyChange,
+                    onCheckedChange = { enabled ->
+                        onLyricsPrioritizeSyncAccuracyChange(enabled)
+                        if (enabled) showProviderPrioritySheet = false
+                    },
                 ),
             ),
         )
