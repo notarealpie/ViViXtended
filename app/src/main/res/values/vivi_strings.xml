@@ -1361,6 +1361,16 @@
     <string name="enable_unison_desc">Crowdsourced community lyrics with voting &amp; confidence scores</string>
     <string name="enable_bini_lyrics">Bini Lyrics</string>
     <string name="enable_bini_lyrics_desc">Binimum/KPoe LyricsPlus (Apple Music, Spotify &amp; more — word-synced)</string>
+    <string name="enable_amll">AMLL</string>
+    <string name="enable_petit_lyrics">PetitLyrics</string>
+    <string name="enable_kuwo">Kuwo</string>
+    <string name="enable_luna">Luna (Qishui)</string>
+    <string name="enable_rmm">RMM Revival</string>
+    <string name="enable_simp_music">SimpMusic</string>
+    <string name="enable_luna_beat">LunaBeat</string>
+    <string name="enable_lyricify">Lyricify</string>
+    <string name="enable_netease">NetEase</string>
+    <string name="enable_qq_music">QQ Music</string>
 
     <!-- Misc Settings & About -->
     <string name="enable_settings_dropdown">Enable Settings Dropdown</string>
