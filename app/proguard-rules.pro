@@ -65,7 +65,8 @@
 ##──────────────────────────────────────────────────────────────────────────────
 ## 6. NewPipe Extractor
 ##──────────────────────────────────────────────────────────────────────────────
-## (NewPipe Extractor section removed with the dead dependency)
+-keep class org.schabi.newpipe.extractor.services.youtube.protos.** { *; }
+-keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
 
 ##──────────────────────────────────────────────────────────────────────────────
 ## 7. Logging — strip verbose logs in release

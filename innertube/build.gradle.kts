@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.ktor.client.encoding)
     implementation(libs.innertubex)
+    implementation(libs.newpipeextractor)
     testImplementation(libs.junit)
 
     coreLibraryDesugaring(libs.desugaring)
