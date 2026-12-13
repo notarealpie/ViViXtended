@@ -196,11 +196,11 @@ constructor(
                     var bestProvider = "Unknown"
 
                     try {
-                        fun collectedCandidates(): List<LyricsCandidate> =
+                        suspend fun collectedCandidates(): List<LyricsCandidate> =
                             providerJobs.filter { it.second.isCompleted }
                                 .flatMap { runCatching { it.second.await() }.getOrDefault(emptyList()) }
 
-                        fun currentPick(): LyricsRanking.ScoredCandidate? =
+                        suspend fun currentPick(): LyricsRanking.ScoredCandidate? =
                             LyricsRanking.pick(
                                 collectedCandidates().map { candidate ->
                                     val syncType = try {
@@ -367,6 +367,6 @@ data class LyricsResult(
 )
 
 data class LyricsWithProvider(
-    val provider: String,
     val lyrics: String,
+    val provider: String,
 )
