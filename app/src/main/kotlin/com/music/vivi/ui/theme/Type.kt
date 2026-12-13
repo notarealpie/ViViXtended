@@ -5,38 +5,24 @@
 
 package com.music.vivi.ui.theme
 
-import androidx.annotation.FontRes
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 
-@OptIn(ExperimentalTextApi::class)
-private fun variableResourceFontFamily(
-    @FontRes resId: Int,
-    weights: List<Int>,
-): FontFamily = FontFamily(
-    weights.map { weight ->
-        Font(
-            resId = resId,
-            weight = FontWeight(weight),
-            variationSettings = FontVariation.Settings(
-                FontVariation.weight(weight)
-            ),
-        )
-    }
-)
-
-// google_sans_flex.ttf supports wght 1..1000
-val GoogleSansFlexFontFamily = variableResourceFontFamily(
-    resId = com.music.vivi.R.font.google_sans_flex,
-    weights = listOf(100, 200, 300, 400, 500, 600, 700, 800, 900),
+// Static instances of Google Sans Flex at the weights used across the UI
+// (all other axes pinned to their defaults at instancing time).
+val GoogleSansFlexFontFamily = FontFamily(
+    Font(com.music.vivi.R.font.google_sans_flex_300, FontWeight.Light),
+    Font(com.music.vivi.R.font.google_sans_flex_400, FontWeight.Normal),
+    Font(com.music.vivi.R.font.google_sans_flex_500, FontWeight.Medium),
+    Font(com.music.vivi.R.font.google_sans_flex_600, FontWeight.SemiBold),
+    Font(com.music.vivi.R.font.google_sans_flex_700, FontWeight.Bold),
+    Font(com.music.vivi.R.font.google_sans_flex_800, FontWeight.ExtraBold),
 )
 
 // Define M3 Expressive Typography (15 baseline + 15 emphasized tokens) based on Material Design guidelines
