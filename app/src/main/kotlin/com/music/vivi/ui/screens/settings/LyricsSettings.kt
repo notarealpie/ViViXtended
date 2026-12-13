@@ -53,6 +53,16 @@ import com.music.vivi.R
 import com.music.vivi.constants.EnableBetterLyricsKey
 import com.music.vivi.constants.EnableBetterLyricsPortatoKey
 import com.music.vivi.constants.EnableBiniLyricsKey
+import com.music.vivi.constants.EnableAMLLKey
+import com.music.vivi.constants.EnableKuwoKey
+import com.music.vivi.constants.EnableLunaBeatKey
+import com.music.vivi.constants.EnableLunaKey
+import com.music.vivi.constants.EnableLyricifyKey
+import com.music.vivi.constants.EnableNetEaseKey
+import com.music.vivi.constants.EnablePetitLyricsKey
+import com.music.vivi.constants.EnableQQMusicKey
+import com.music.vivi.constants.EnableRMMKey
+import com.music.vivi.constants.EnableSimpMusicKey
 import com.music.vivi.constants.EnableGeniusLyricsKey
 import com.music.vivi.constants.EnableKugouKey
 import com.music.vivi.constants.EnableLrcCxKey
@@ -131,6 +141,16 @@ fun LyricsSettings(
     val (enableUnison, onEnableUnisonChange) = rememberPreference(key = EnableUnisonKey, defaultValue = true)
     val (enableBiniLyrics, onEnableBiniLyricsChange) = rememberPreference(key = EnableBiniLyricsKey, defaultValue = true)
     val (enableSpotifyLyrics, onEnableSpotifyLyricsChange) = rememberPreference(key = EnableSpotifyLyricsKey, defaultValue = false)
+    val (enableAMLL, onEnableAMLLChange) = rememberPreference(key = EnableAMLLKey, defaultValue = true)
+    val (enablePetitLyrics, onEnablePetitLyricsChange) = rememberPreference(key = EnablePetitLyricsKey, defaultValue = true)
+    val (enableKuwo, onEnableKuwoChange) = rememberPreference(key = EnableKuwoKey, defaultValue = true)
+    val (enableLuna, onEnableLunaChange) = rememberPreference(key = EnableLunaKey, defaultValue = true)
+    val (enableRMM, onEnableRMMChange) = rememberPreference(key = EnableRMMKey, defaultValue = true)
+    val (enableSimpMusic, onEnableSimpMusicChange) = rememberPreference(key = EnableSimpMusicKey, defaultValue = true)
+    val (enableLunaBeat, onEnableLunaBeatChange) = rememberPreference(key = EnableLunaBeatKey, defaultValue = true)
+    val (enableLyricify, onEnableLyricifyChange) = rememberPreference(key = EnableLyricifyKey, defaultValue = true)
+    val (enableNetEase, onEnableNetEaseChange) = rememberPreference(key = EnableNetEaseKey, defaultValue = true)
+    val (enableQQMusic, onEnableQQMusicChange) = rememberPreference(key = EnableQQMusicKey, defaultValue = true)
     val (spotifySessionJson, _) = rememberPreference(key = SpotifySessionKey, defaultValue = "")
     val isSpotifySignedIn = spotifySessionJson.isNotBlank()
     val (lyricsProviderOrder, onLyricsProviderOrderChange) = rememberPreference(
@@ -205,6 +225,16 @@ fun LyricsSettings(
             "BiniLyrics".takeIf { enableBiniLyrics },
             "Spotify".takeIf { enableSpotifyLyrics },
             "Genius".takeIf { enableGenius },
+            "AMLL".takeIf { enableAMLL },
+            "PetitLyrics".takeIf { enablePetitLyrics },
+            "Kuwo".takeIf { enableKuwo },
+            "Luna".takeIf { enableLuna },
+            "RMM".takeIf { enableRMM },
+            "SimpMusic".takeIf { enableSimpMusic },
+            "LunaBeat".takeIf { enableLunaBeat },
+            "Lyricify".takeIf { enableLyricify },
+            "NetEase".takeIf { enableNetEase },
+            "QQ".takeIf { enableQQMusic },
         )
         val savedOrder = LyricsProviderRegistry.deserializeProviderOrder(lyricsProviderOrder)
         val normalizedOrder = savedOrder + defaultOrder.filter { it !in savedOrder }
@@ -532,6 +562,76 @@ fun LyricsSettings(
                     descRes = R.string.enable_youtube_lyrics_desc,
                     checked = enableYouTubeLyrics,
                     onCheckedChange = onEnableYouTubeLyricsChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_amll,
+                    descRes = null,
+                    checked = enableAMLL,
+                    onCheckedChange = onEnableAMLLChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_petit_lyrics,
+                    descRes = null,
+                    checked = enablePetitLyrics,
+                    onCheckedChange = onEnablePetitLyricsChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_kuwo,
+                    descRes = null,
+                    checked = enableKuwo,
+                    onCheckedChange = onEnableKuwoChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_luna,
+                    descRes = null,
+                    checked = enableLuna,
+                    onCheckedChange = onEnableLunaChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_rmm,
+                    descRes = null,
+                    checked = enableRMM,
+                    onCheckedChange = onEnableRMMChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_simp_music,
+                    descRes = null,
+                    checked = enableSimpMusic,
+                    onCheckedChange = onEnableSimpMusicChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_luna_beat,
+                    descRes = null,
+                    checked = enableLunaBeat,
+                    onCheckedChange = onEnableLunaBeatChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_lyricify,
+                    descRes = null,
+                    checked = enableLyricify,
+                    onCheckedChange = onEnableLyricifyChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_netease,
+                    descRes = null,
+                    checked = enableNetEase,
+                    onCheckedChange = onEnableNetEaseChange,
+                ),
+                lyricsSwitchItem(
+                    iconRes = R.drawable.lyrics,
+                    titleRes = R.string.enable_qq_music,
+                    descRes = null,
+                    checked = enableQQMusic,
+                    onCheckedChange = onEnableQQMusicChange,
                 ),
             ),
         )
