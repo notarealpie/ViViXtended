@@ -150,7 +150,7 @@ constructor(
                         if (provider.name == "Genius" || !provider.isEnabled(context)) {
                             null
                         } else {
-                            async {
+                            Pair(index, async {
                                 try {
                                     withTimeoutOrNull(6000L) {
                                         val isrcResult = if (provider.name == "LrcRed" && !resolvedIsrc.isNullOrBlank()) {
@@ -188,7 +188,7 @@ constructor(
                                     reportException(e)
                                     emptyList()
                                 }
-                            }
+                            })
                         }
                     }
 
