@@ -1522,6 +1522,8 @@
     <string name="audio_video_auto_match_title">Automatic format matching</string>
     <string name="audio_video_auto_match_desc_auto">Automatically search and switch between audio and music video in the background</string>
     <string name="audio_video_auto_match_desc_manual">Ask you to choose from search results when switching to an uncached audio or video</string>
+    <string name="redirect_videos_to_music">Redirect videos to music</string>
+    <string name="redirect_videos_to_music_desc">Automatically switch music videos to their studio audio track when played</string>
     <string name="video_quality_wifi_title">Default video quality (Wi-Fi)</string>
     <string name="video_quality_mobile_title">Default video quality (Mobile)</string>
     <string name="video_quality_title">Video quality</string>

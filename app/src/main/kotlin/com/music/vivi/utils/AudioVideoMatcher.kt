@@ -127,12 +127,13 @@ object AudioVideoMatcher {
         source: MediaMetadata,
         candidates: List<MediaMetadata>,
         targetMode: MediaFormatMode,
+        minScore: Double = Double.NEGATIVE_INFINITY,
     ): MediaMetadata? {
         if (candidates.isEmpty()) return null
         val scored = candidates.mapIndexed { index, candidate ->
             candidate to scoreCandidate(source, candidate, targetMode, index)
         }
-        return scored.maxByOrNull { it.second }?.first
+        return scored.maxByOrNull { it.second }?.takeIf { it.second >= minScore }?.first
     }
 
     private fun scoreCandidate(

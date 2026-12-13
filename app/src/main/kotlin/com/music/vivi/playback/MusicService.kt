@@ -155,6 +155,7 @@ import com.music.vivi.constants.ShowLyricsKey
 import com.music.vivi.constants.ShuffleModeKey
 import com.music.vivi.constants.ShufflePlaylistFirstKey
 import com.music.vivi.constants.PreventDuplicateTracksInQueueKey
+import com.music.vivi.constants.RedirectVideosToMusicKey
 import com.music.vivi.constants.SimilarContent
 import com.music.vivi.constants.SkipSilenceInstantKey
 import com.music.vivi.constants.SkipSilenceKey
@@ -220,9 +221,12 @@ import com.music.vivi.playback.queues.Queue
 import com.music.vivi.playback.queues.YouTubeQueue
 import com.music.vivi.playback.queues.filterExplicit
 import com.music.vivi.playback.queues.filterVideoSongs
+import com.music.vivi.utils.AudioVideoMatchCache
+import com.music.vivi.utils.AudioVideoMatcher
 import com.music.vivi.utils.CoilBitmapLoader
 import com.music.vivi.utils.DiscordRPC
 import com.music.vivi.utils.InnerTubeXPlayer
+import com.music.vivi.utils.MediaFormatMode
 import com.music.vivi.utils.NetworkConnectivityObserver
 import com.music.vivi.utils.FavoriteCache
 import com.music.vivi.utils.ScrobbleCache
@@ -396,6 +400,8 @@ class MusicService :
     val radioChips = MutableStateFlow<List<RadioChip>>(emptyList())
     private var radioChipsJob: Job? = null
     private var playQueueJob: Job? = null
+    private var videoRedirectJob: Job? = null
+    private val suppressedVideoRedirectIds = ConcurrentHashMap.newKeySet<String>()
 
     val currentMediaMetadata = MutableStateFlow<MediaMetadata?>(null)
     private val currentSong =
@@ -2913,10 +2919,102 @@ class MusicService :
         // Pre-resolve the next track's stream URL so the transition feels instant
         prefetchNextTrack()
 
+        maybeRedirectVideoToMusic(mediaItem)
+
         // Save state when media item changes
         if (dataStore.get(PersistentQueueKey, true)) {
             saveQueueToDisk()
         }
+    }
+
+    internal fun allowVideoPlaybackOnce(videoId: String) {
+        if (videoId.isNotBlank()) {
+            suppressedVideoRedirectIds.add(videoId)
+        }
+    }
+
+    private fun maybeRedirectVideoToMusic(mediaItem: MediaItem?) {
+        videoRedirectJob?.cancel()
+        videoRedirectJob = null
+
+        val meta = mediaItem?.metadata ?: return
+        if (!meta.isVideoSong) return
+        if (suppressedVideoRedirectIds.remove(meta.id)) return
+        if (!dataStore.get(RedirectVideosToMusicKey, false)) return
+        if (::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) return
+
+        videoRedirectJob = scope.launch {
+            val target = withContext(Dispatchers.IO) {
+                val cached = AudioVideoMatchCache.getCounterpart(this@MusicService, meta.id, MediaFormatMode.SONG)
+                    ?.takeIf { !it.isVideoSong && it.id != meta.id }
+                if (cached != null) {
+                    cached
+                } else {
+                    val candidates = AudioVideoMatcher.searchCandidates(meta, MediaFormatMode.SONG)
+                    AudioVideoMatcher.pickBestMatch(
+                        source = meta,
+                        candidates = candidates,
+                        targetMode = MediaFormatMode.SONG,
+                        minScore = 50.0,
+                    )?.takeIf { !it.isVideoSong && it.id != meta.id }?.also { matched ->
+                        AudioVideoMatchCache.putPair(this@MusicService, song = matched, video = meta)
+                    }
+                }
+            } ?: return@launch
+
+            if (!isActive) return@launch
+            replaceCurrentMediaItemInPlace(
+                expectedMediaId = meta.id,
+                targetMetadata = target,
+                preservePosition = true,
+            )
+        }
+    }
+
+    private fun replaceCurrentMediaItemInPlace(
+        expectedMediaId: String?,
+        targetMetadata: MediaMetadata,
+        preservePosition: Boolean = true,
+    ): Boolean {
+        val currentIndex = player.currentMediaItemIndex
+        if (currentIndex == C.INDEX_UNSET || currentIndex !in 0 until player.mediaItemCount) {
+            return false
+        }
+        if (expectedMediaId != null && player.currentMediaItem?.mediaId != expectedMediaId) {
+            return false
+        }
+
+        val currentPos = player.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = player.playWhenReady
+
+        cancelCrossfadeIfActive()
+        runCatching {
+            database.query {
+                insert(targetMetadata)
+            }
+        }
+
+        val targetPos = if (preservePosition) {
+            if (targetMetadata.duration > 0) {
+                val maxPos = (targetMetadata.duration * 1000L - 1500L).coerceAtLeast(0L)
+                currentPos.coerceAtMost(maxPos)
+            } else {
+                currentPos
+            }
+        } else {
+            0L
+        }
+
+        player.replaceMediaItem(currentIndex, targetMetadata.toMediaItem())
+        if (targetPos > 0L) {
+            player.seekTo(currentIndex, targetPos)
+        }
+        if (player.playbackState == STATE_IDLE || player.playbackState == STATE_ENDED) {
+            player.prepare()
+        }
+        player.playWhenReady = wasPlaying
+        currentMediaMetadata.value = targetMetadata
+        return true
     }
 
     /**
@@ -4274,6 +4372,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        videoRedirectJob?.cancel()
         stopPlaybackReportTicker()
         val finalInstanceId = currentPlaybackInstanceId
         val finalPositionMs = runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)

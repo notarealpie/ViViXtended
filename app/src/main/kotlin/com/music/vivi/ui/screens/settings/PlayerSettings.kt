@@ -47,6 +47,7 @@ import com.music.vivi.constants.AudioQuality
 import com.music.vivi.constants.AudioQualityKey
 import com.music.vivi.constants.AudioVideoAutoMatchKey
 import com.music.vivi.constants.AudioVideoSwitchEnabledKey
+import com.music.vivi.constants.RedirectVideosToMusicKey
 import com.music.vivi.constants.VideoQuality
 import com.music.vivi.constants.VideoQualityMobileKey
 import com.music.vivi.constants.VideoQualityWifiKey
@@ -253,6 +254,10 @@ fun PlayerSettings(
     val (audioVideoAutoMatch, onAudioVideoAutoMatchChange) = rememberPreference(
         AudioVideoAutoMatchKey,
         defaultValue = true
+    )
+    val (redirectVideosToMusic, onRedirectVideosToMusicChange) = rememberPreference(
+        RedirectVideosToMusicKey,
+        defaultValue = false
     )
     val (videoQualityWifi, onVideoQualityWifiChange) = rememberEnumPreference(
         VideoQualityWifiKey,
@@ -514,6 +519,28 @@ fun PlayerSettings(
                     onClick = if (canUseAudioVideoSubOptions) {
                         { onAudioVideoAutoMatchChange(!audioVideoAutoMatch) }
                     } else null
+                ))
+                add(Material3SettingsItem(
+                    icon = painterResource(R.drawable.music_note),
+                    title = { Text(stringResource(R.string.redirect_videos_to_music)) },
+                    searchKey = R.string.redirect_videos_to_music,
+                    description = { Text(stringResource(R.string.redirect_videos_to_music_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = redirectVideosToMusic,
+                            onCheckedChange = onRedirectVideosToMusicChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (redirectVideosToMusic) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onRedirectVideosToMusicChange(!redirectVideosToMusic) }
                 ))
                 add(Material3SettingsItem(
                     icon = painterResource(R.drawable.high_quality),
