@@ -373,7 +373,7 @@ object PetitLyrics {
                                 if (words.isNotEmpty()) {
                                     val head = EngineSupport.lrcTimestamp(words.first().first)
                                     val body = words.joinToString("") { (start, text) ->
-                                        "<${EngineSupport.lrcTimestamp(start).removeSurrounding("[", "]}>}$text"
+                                        "<${EngineSupport.lrcTimestamp(start).removeSurrounding("[", "]")}>$text"
                                     }
                                     lines.add(head + body)
                                 }
