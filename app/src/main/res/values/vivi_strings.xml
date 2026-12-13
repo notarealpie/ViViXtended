@@ -1361,6 +1361,26 @@
     <string name="enable_unison_desc">Crowdsourced community lyrics with voting &amp; confidence scores</string>
     <string name="enable_bini_lyrics">Bini Lyrics</string>
     <string name="enable_bini_lyrics_desc">Binimum/KPoe LyricsPlus (Apple Music, Spotify &amp; more — word-synced)</string>
+    <string name="enable_amll">AMLL</string>
+    <string name="enable_amll_desc">Apple Music-like Lyrics database (TTML word-synced lyrics)</string>
+    <string name="enable_petit_lyrics">PetitLyrics</string>
+    <string name="enable_petit_lyrics_desc">Japanese &amp; anime lyrics with word and line timings</string>
+    <string name="enable_kuwo">Kuwo</string>
+    <string name="enable_kuwo_desc">Kuwo Music word-synced lyrics</string>
+    <string name="enable_luna">Luna (Qishui)</string>
+    <string name="enable_luna_desc">Qishui / Douyin Music lyrics (region-dependent availability)</string>
+    <string name="enable_rmm">RMM Revival</string>
+    <string name="enable_rmm_desc">SpicyLyrics TTML word-synced lyrics via iTunes match</string>
+    <string name="enable_simp_music">SimpMusic</string>
+    <string name="enable_simp_music_desc">Community-contributed synced &amp; rich-sync YouTube Music lyrics</string>
+    <string name="enable_luna_beat">LunaBeat</string>
+    <string name="enable_luna_beat_desc">Community TTML word-synced lyrics hub</string>
+    <string name="enable_lyricify">Lyricify</string>
+    <string name="enable_lyricify_desc">Lyricify database with line &amp; syllable timings</string>
+    <string name="enable_netease">NetEase</string>
+    <string name="enable_netease_desc">NetEase Cloud Music word &amp; line-synced lyrics</string>
+    <string name="enable_qq_music">QQ Music</string>
+    <string name="enable_qq_music_desc">QQ Music QRC word-synced &amp; LRC lyrics</string>
 
     <!-- Misc Settings & About -->
     <string name="enable_settings_dropdown">Enable Settings Dropdown</string>
