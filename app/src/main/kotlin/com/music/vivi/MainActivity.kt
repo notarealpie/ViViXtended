@@ -32,6 +32,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -1098,6 +1099,7 @@ class MainActivity : ComponentActivity() {
                                         enableSettingsPopup = enableSettingsPopup,
                                         homeViewModel = homeViewModel,
                                         onNavigate = { route -> navController.navigate(route) },
+                                        hazeState = barsHazeState,
                                         modifier = Modifier.windowInsetsPadding(
                                             if (showRail) {
                                                 WindowInsets(left = NavigationBarHeight)
@@ -1728,10 +1730,30 @@ private fun FloatingPillTopBar(
     enableSettingsPopup: Boolean,
     homeViewModel: HomeViewModel,
     onNavigate: (String) -> Unit,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
-    val pillColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
+    val outlineColor = if (pureBlack) Color(0xFF222222) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    val blurStyle = if (hazeState != null) {
+        remember(containerColor) {
+            HazeBlurStyle {
+                blurRadius(18.dp)
+                backgroundColor(containerColor)
+                colorEffects(listOf(HazeColorEffect.tint(containerColor.copy(alpha = 0.65f))))
+            }
+        }
+    } else null
+    val surfaceColor = if (hazeState != null && blurStyle != null) Color.Transparent else containerColor
+    val pillBlurModifier = if (hazeState != null && blurStyle != null) {
+        Modifier
+            .clip(CircleShape)
+            .hazeBlur(input = HazeInput.Sources(hazeState), style = blurStyle)
+            .border(width = 1.dp, color = outlineColor, shape = CircleShape)
+    } else {
+        Modifier
+    }
     val pillContentColor = MaterialTheme.colorScheme.onSurface
     val pillIconColor = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -1749,10 +1771,11 @@ private fun FloatingPillTopBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = pillColor,
+            color = surfaceColor,
             modifier = Modifier
                 .weight(1f)
-                .height(48.dp),
+                .height(48.dp)
+                .then(pillBlurModifier),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1780,12 +1803,14 @@ private fun FloatingPillTopBar(
         if (showHistoryButton) {
             Surface(
                 shape = CircleShape,
-                color = pillColor,
+                color = surfaceColor,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onNavigate("history")
                 },
-                modifier = Modifier.size(buttonSize),
+                modifier = Modifier
+                    .size(buttonSize)
+                    .then(pillBlurModifier),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -1800,12 +1825,14 @@ private fun FloatingPillTopBar(
 
         Surface(
             shape = CircleShape,
-            color = pillColor,
+            color = surfaceColor,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onNavigate("stats")
             },
-            modifier = Modifier.size(buttonSize),
+            modifier = Modifier
+                .size(buttonSize)
+                .then(pillBlurModifier),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -1820,12 +1847,14 @@ private fun FloatingPillTopBar(
         if (listenTogetherInTopBar) {
             Surface(
                 shape = CircleShape,
-                color = pillColor,
+                color = surfaceColor,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onNavigate("listen_together_from_topbar")
                 },
-                modifier = Modifier.size(buttonSize),
+                modifier = Modifier
+                    .size(buttonSize)
+                    .then(pillBlurModifier),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -1842,7 +1871,7 @@ private fun FloatingPillTopBar(
             var showSettingsDropdown by remember { mutableStateOf(false) }
             Surface(
                 shape = CircleShape,
-                color = pillColor,
+                color = surfaceColor,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (enableSettingsPopup) {
@@ -1851,7 +1880,9 @@ private fun FloatingPillTopBar(
                         onNavigate("settings")
                     }
                 },
-                modifier = Modifier.size(buttonSize),
+                modifier = Modifier
+                    .size(buttonSize)
+                    .then(pillBlurModifier),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     BadgedBox(badge = {}) {
