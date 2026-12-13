@@ -175,6 +175,7 @@ enum class AudioQuality {
 // M3E Song / Video switch & video playback quality
 val AudioVideoSwitchEnabledKey = booleanPreferencesKey("audioVideoSwitchEnabled")
 val AudioVideoAutoMatchKey = booleanPreferencesKey("audioVideoAutoMatch")
+val RedirectVideosToMusicKey = booleanPreferencesKey("redirectVideosToMusic")
 val VideoQualityWifiKey = stringPreferencesKey("videoQualityWifi")
 val VideoQualityMobileKey = stringPreferencesKey("videoQualityMobile")
 

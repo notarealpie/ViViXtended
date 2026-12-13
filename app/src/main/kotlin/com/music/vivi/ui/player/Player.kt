@@ -1140,7 +1140,11 @@ fun BottomSheetPlayer(
                         val cached = AudioVideoMatchCache.getCounterpart(context, source.id, targetMode)
                         if (cached != null) {
                             currentFormatMode = targetMode
-                            playerConnection.swapCurrentMediaItemInPlace(cached, preservePosition = true)
+                            playerConnection.swapCurrentMediaItemInPlace(
+                                cached,
+                                preservePosition = true,
+                                allowVideo = targetMode == MediaFormatMode.VIDEO,
+                            )
                         } else if (audioVideoAutoMatch) {
                             val candidates = AudioVideoMatcher.searchCandidates(source, targetMode)
                             val best = AudioVideoMatcher.pickBestMatch(
@@ -1155,7 +1159,11 @@ fun BottomSheetPlayer(
                                     AudioVideoMatchCache.putPair(context, song = best, video = source)
                                 }
                                 currentFormatMode = targetMode
-                                playerConnection.swapCurrentMediaItemInPlace(best, preservePosition = true)
+                                playerConnection.swapCurrentMediaItemInPlace(
+                                    best,
+                                    preservePosition = true,
+                                    allowVideo = targetMode == MediaFormatMode.VIDEO,
+                                )
                             } else {
                                 val msgRes = if (targetMode == MediaFormatMode.VIDEO) {
                                     R.string.audio_video_match_not_found_video
@@ -1199,7 +1207,11 @@ fun BottomSheetPlayer(
                 }
                 currentFormatMode = targetMode
                 if (picked.id != source.id) {
-                    playerConnection.swapCurrentMediaItemInPlace(picked, preservePosition = true)
+                    playerConnection.swapCurrentMediaItemInPlace(
+                        picked,
+                        preservePosition = true,
+                        allowVideo = targetMode == MediaFormatMode.VIDEO,
+                    )
                 }
             }
         }

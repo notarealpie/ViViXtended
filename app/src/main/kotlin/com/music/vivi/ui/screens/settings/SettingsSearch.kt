@@ -152,6 +152,7 @@ internal val settingsSearchItems: List<SettingSearchItem> = listOf(
     SettingSearchItem(R.string.canvas_load_only_wifi, R.string.vivimusic_canvas, "settings/player/motionartwork", R.drawable.earbud_case, "motion art"),
     SettingSearchItem(R.string.enable_spotify_canvas, R.string.player_and_audio, "settings/player", R.drawable.earbud_case),
     SettingSearchItem(R.string.audio_video_auto_match_title, R.string.player_and_audio, "settings/player", R.drawable.ic_music_video, "automatic manual video song match"),
+    SettingSearchItem(R.string.redirect_videos_to_music, R.string.player_and_audio, "settings/player", R.drawable.music_note, "redirect videos music audio studio song"),
     SettingSearchItem(R.string.video_quality_wifi_title, R.string.player_and_audio, "settings/player", R.drawable.high_quality, "video quality wifi 1080p 4k 720p"),
     SettingSearchItem(R.string.video_quality_mobile_title, R.string.player_and_audio, "settings/player", R.drawable.high_quality, "video quality mobile data 480p 720p"),
     SettingSearchItem(R.string.crossfade, R.string.player_and_audio, "settings/player", R.drawable.earbud_case),

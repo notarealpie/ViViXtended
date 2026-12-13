@@ -539,12 +539,16 @@ class PlayerConnection(
     fun swapCurrentMediaItemInPlace(
         targetMetadata: MediaMetadata,
         preservePosition: Boolean = true,
+        allowVideo: Boolean = false,
     ) {
         if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) {
             Timber.tag(TAG).d("swapCurrentMediaItemInPlace blocked - Listen Together guest")
             return
         }
         try {
+            if (allowVideo) {
+                service.allowVideoPlaybackOnce(targetMetadata.id)
+            }
             val p = attachedPlayer ?: player
             val currentIndex = p.currentMediaItemIndex
             if (currentIndex == androidx.media3.common.C.INDEX_UNSET || currentIndex !in 0 until p.mediaItemCount) {
