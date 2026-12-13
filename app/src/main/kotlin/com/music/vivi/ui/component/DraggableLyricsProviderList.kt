@@ -46,19 +46,23 @@ fun DraggableLyricsProviderList(
     items: MutableList<DraggableLyricsProviderItem>,
     onItemsReordered: (List<DraggableLyricsProviderItem>) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val lazyListState = rememberLazyListState()
     var hasDragged by remember { mutableStateOf(false) }
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazyListState,
     ) { from, to ->
+        if (!enabled) return@rememberReorderableLazyListState
         val movedItem = items.removeAt(from.index)
         items.add(to.index, movedItem)
         hasDragged = true
     }
 
-    LaunchedEffect(reorderableState.isAnyItemDragging) {
-        if (!reorderableState.isAnyItemDragging && hasDragged) {
+    LaunchedEffect(reorderableState.isAnyItemDragging, enabled) {
+        if (!enabled) {
+            hasDragged = false
+        } else if (!reorderableState.isAnyItemDragging && hasDragged) {
             onItemsReordered(items.toList())
             hasDragged = false
         }
@@ -92,7 +96,8 @@ fun DraggableLyricsProviderList(
                     ) {
                         IconButton(
                             onClick = { },
-                            modifier = Modifier.draggableHandle(),
+                            enabled = enabled,
+                            modifier = if (enabled) Modifier.draggableHandle() else Modifier,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.drag_handle),

@@ -28,6 +28,16 @@ object LyricsProviderRegistry {
         "YouTubeMusic"    to YouTubeLyricsProvider,
         "Genius"          to GeniusLyricsProvider,
         "YouLyPlus"       to YouLyPlusLyricsProvider,
+        "AMLL"            to AMLLLyricsProvider,
+        "PetitLyrics"     to PetitLyricsLyricsProvider,
+        "Kuwo"            to KuwoLyricsProvider,
+        "Luna"            to LunaLyricsProvider,
+        "RMM"             to RmmLyricsProvider,
+        "SimpMusic"       to SimpMusicLyricsProvider,
+        "LunaBeat"        to LunaBeatLyricsProvider,
+        "Lyricify"        to LyricifyLyricsProvider,
+        "NetEase"         to NetEaseLyricsProvider,
+        "QQ"              to QQLyricsProvider,
     )
 
     val providerNames = providerMap.keys.toList()
@@ -35,8 +45,13 @@ object LyricsProviderRegistry {
     fun getProviderByName(name: String): LyricsProvider? = providerMap[name]
 
     fun deserializeProviderOrder(orderString: String): List<String> {
-        if (orderString.isBlank()) return getDefaultProviderOrder()
-        return orderString.split(",").map { it.trim() }.filter { it in providerNames }
+        val defaultOrder = getDefaultProviderOrder()
+        if (orderString.isBlank()) return defaultOrder
+        val saved = orderString.split(",")
+            .map { it.trim() }
+            .filter { it in providerNames }
+            .distinct()
+        return saved + defaultOrder.filter { it !in saved }
     }
 
     fun serializeProviderOrder(providers: List<String>): String =
@@ -57,6 +72,16 @@ object LyricsProviderRegistry {
         "YouTubeMusic",
         "Genius",
         "YouLyPlus",
+        "AMLL",
+        "PetitLyrics",
+        "Kuwo",
+        "Luna",
+        "RMM",
+        "SimpMusic",
+        "LunaBeat",
+        "Lyricify",
+        "NetEase",
+        "QQ",
     )
 
     fun getOrderedProviders(orderString: String): List<LyricsProvider> =
@@ -92,6 +117,8 @@ object LyricsProviderRegistry {
         "YouTubeSubtitle" -> "YouTube Subtitle"
         "YouTubeMusic"    -> "YouTube Music"
         "BetterLyricsPortato" -> "Better Lyrics (Portato)"
+        "RMM"             -> "RMM Revival"
+        "QQ"              -> "QQ Music"
         "Genius"          -> "Genius"
         else              -> name
     }

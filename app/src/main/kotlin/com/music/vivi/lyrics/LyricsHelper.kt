@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -114,7 +115,7 @@ constructor(
             // If network check fails, try to proceed anyway
             true
         }
-        
+
         if (!isNetworkAvailable) {
             // Still proceed but return not found to avoid hanging
             return LyricsWithProvider(LYRICS_NOT_FOUND, "Unknown")
@@ -126,7 +127,7 @@ constructor(
                 helperScope.async {
                     val preferences = context.dataStore.data.first()
                     val prioritizeSync = preferences[LyricsPrioritizeSyncAccuracyKey] ?: true
-                    
+
                     val providers = resolveLyricsProviders()
                     val artistsStr = mediaMetadata.artists.joinToString { it.name }
 
@@ -142,156 +143,133 @@ constructor(
                         } else null
                     }?.also { if (it.isNotBlank()) isrcs[mediaMetadata.id] = it }
 
-                    val channel = kotlinx.coroutines.channels.Channel<Triple<Int, String, String>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
-                    
-                    // Genius is kept lazy and executed only as a fallback if all synced providers miss
-                    val syncedProviders = providers.filter { it.name != "Genius" }
-                    val jobs = syncedProviders.mapIndexedNotNull { index, provider ->
-                        if (provider.isEnabled(context)) {
-                            launch {
+                    // Collect candidates from every enabled provider (Genius stays a
+                    // lazy fallback below). Selection is scored only after results are
+                    // in — no shrinking deadlines that cancel slow word-synced sources.
+                    val providerJobs = providers.mapIndexedNotNull { index, provider ->
+                        if (provider.name == "Genius" || !provider.isEnabled(context)) {
+                            null
+                        } else {
+                            Pair(index, async {
                                 try {
-                                    withTimeoutOrNull(5000L) {
+                                    withTimeoutOrNull(6000L) {
                                         val isrcResult = if (provider.name == "LrcRed" && !resolvedIsrc.isNullOrBlank()) {
                                             LrcRedLyricsProvider.getLyricsByIsrc(resolvedIsrc)
                                         } else null
 
                                         // If ISRC lookup failed or wasn't attempted, fall back to regular search
-                                        val result = if (isrcResult != null && isrcResult.isSuccess) {
-                                            isrcResult
+                                        if (isrcResult != null && isrcResult.isSuccess) {
+                                            isrcResult.getOrNull()
+                                                ?.takeIf { it.isNotBlank() && it != LYRICS_NOT_FOUND }
+                                                ?.let {
+                                                    listOf(
+                                                        LyricsCandidate(
+                                                            providerName = provider.name,
+                                                            providerIndex = index,
+                                                            lyrics = it,
+                                                        )
+                                                    )
+                                                }
+                                                .orEmpty()
                                         } else {
-                                            provider.getLyrics(
+                                            provider.getCandidates(
                                                 mediaMetadata.id,
                                                 mediaMetadata.title,
                                                 artistsStr,
                                                 mediaMetadata.duration,
                                                 mediaMetadata.album?.title,
-                                            )
+                                            ).filter { it.lyrics.isNotBlank() && it.lyrics != LYRICS_NOT_FOUND }
+                                                .map { c ->
+                                                    if (c.providerIndex < 0) c.copy(providerIndex = index) else c
+                                                }
                                         }
-                                        result.onSuccess { lyrics ->
-                                            if (lyrics.isNotBlank() && lyrics != LYRICS_NOT_FOUND) {
-                                                channel.send(Triple(index, provider.name, lyrics))
-                                            }
-                                        }.onFailure {
-                                            reportException(it)
-                                        }
-                                    }
+                                    }.orEmpty()
                                 } catch (e: Exception) {
                                     reportException(e)
+                                    emptyList()
                                 }
-                            }
-                        } else null
-                    }
-
-                    launch {
-                        kotlinx.coroutines.joinAll(*jobs.toTypedArray())
-                        channel.close()
+                            })
+                        }
                     }
 
                     var bestLyrics = LYRICS_NOT_FOUND
                     var bestProvider = "Unknown"
-                    var bestSyncType = LyricsUtils.SyncType.NONE
-                    var bestIndex = Int.MAX_VALUE
 
                     try {
-                        var deadline = System.currentTimeMillis() + 5000L
+                        suspend fun collectedCandidates(): List<LyricsCandidate> =
+                            providerJobs.filter { it.second.isCompleted }
+                                .flatMap { runCatching { it.second.await() }.getOrDefault(emptyList()) }
 
-                        while (System.currentTimeMillis() < deadline) {
-                            val remainingTime = (deadline - System.currentTimeMillis()).coerceAtLeast(1L)
-                            val item = withTimeoutOrNull(remainingTime) {
-                                channel.receiveCatching()
-                            } ?: break
-
-                            val triple = item.getOrNull() ?: break
-                            val (index, providerName, lyrics) = triple
-
-                            if (!prioritizeSync) {
-                                if (index < bestIndex) {
-                                    bestLyrics = lyrics
-                                    bestProvider = providerName
-                                    bestIndex = index
-                                    if (index == 0) break
-                                    deadline = minOf(deadline, System.currentTimeMillis() + 500L)
-                                }
-                            } else {
-                                val syncType = try {
-                                    LyricsUtils.getSyncType(lyrics)
-                                } catch (e: Exception) {
-                                    reportException(e)
-                                    LyricsUtils.SyncType.NONE
-                                }
-
-                                if (syncType == LyricsUtils.SyncType.WORD) {
-                                    if (bestSyncType != LyricsUtils.SyncType.WORD || index < bestIndex) {
-                                        bestLyrics = lyrics
-                                        bestProvider = providerName
-                                        bestSyncType = syncType
-                                        bestIndex = index
+                        suspend fun currentPick(): LyricsRanking.ScoredCandidate? =
+                            LyricsRanking.pick(
+                                collectedCandidates().map { candidate ->
+                                    val syncType = try {
+                                        LyricsUtils.getSyncType(candidate.lyrics)
+                                    } catch (e: Exception) {
+                                        reportException(e)
+                                        LyricsUtils.SyncType.NONE
                                     }
-                                    if (index == 0) break
-                                    deadline = minOf(
-                                        deadline,
-                                        System.currentTimeMillis() + if (bestIndex == 0) 400L else 2000L,
+                                    LyricsRanking.ScoredCandidate(
+                                        candidate = candidate,
+                                        syncRank = LyricsRanking.syncRankOf(syncType),
+                                        matchScore = LyricsRanking.matchScore(
+                                            title = mediaMetadata.title,
+                                            artist = artistsStr,
+                                            durationSec = mediaMetadata.duration,
+                                            album = mediaMetadata.album?.title,
+                                            candidate = candidate,
+                                        ),
                                     )
-                                } else if (syncType == LyricsUtils.SyncType.LINE) {
-                                    val isBetter = bestSyncType == LyricsUtils.SyncType.NONE ||
-                                        (bestSyncType == LyricsUtils.SyncType.LINE && index < bestIndex)
-                                    if (isBetter) {
-                                        bestLyrics = lyrics
-                                        bestProvider = providerName
-                                        bestSyncType = syncType
-                                        bestIndex = index
-                                    }
-                                    if (bestSyncType == LyricsUtils.SyncType.LINE) {
-                                        if (index == 0) {
-                                            deadline = minOf(deadline, System.currentTimeMillis() + 500L)
-                                        } else {
-                                            deadline = minOf(deadline, System.currentTimeMillis() + 2500L)
-                                        }
-                                    }
-                                } else {
-                                    if (bestLyrics == LYRICS_NOT_FOUND) {
-                                        bestLyrics = lyrics
-                                        bestProvider = providerName
-                                        bestSyncType = syncType
-                                        bestIndex = index
-                                        deadline = minOf(deadline, System.currentTimeMillis() + 2200L)
-                                    } else if (bestSyncType == LyricsUtils.SyncType.NONE && index < bestIndex) {
-                                        bestLyrics = lyrics
-                                        bestProvider = providerName
-                                        bestIndex = index
-                                    }
-                                }
+                                },
+                                prioritizeSync = prioritizeSync,
+                            )
+
+                        val deadline = System.currentTimeMillis() + 7000L
+                        while (System.currentTimeMillis() < deadline && providerJobs.any { !it.second.isCompleted }) {
+                            delay(100L)
+                            val pick = currentPick()
+                            // A credible word-synced winner is final once every
+                            // higher-priority provider (lower index) has completed.
+                            if (pick != null && pick.syncRank == 2 && pick.credible &&
+                                providerJobs.filter { it.first < pick.candidate.providerIndex }.all { it.second.isCompleted }
+                            ) {
+                                break
                             }
+                        }
+
+                        currentPick()?.let { pick ->
+                            bestLyrics = pick.candidate.lyrics
+                            bestProvider = pick.candidate.providerName
                         }
                     } catch (e: Exception) {
                         reportException(e)
                     } finally {
-                        jobs.forEach { it.cancel() }
-                        channel.close()
+                        providerJobs.forEach { it.second.cancel() }
                     }
 
                     // Lazy fallback: Genius plain text scraper only if all synced providers missed
                     if (bestLyrics == LYRICS_NOT_FOUND) {
                         val genius = providers.firstOrNull { it.name == "Genius" }
                         if (genius != null && genius.isEnabled(context)) {
-                            try {
+                            val geniusResult = try {
                                 withTimeoutOrNull(4000L) {
-                                    val result = genius.getLyrics(
+                                    genius.getLyrics(
                                         mediaMetadata.id,
                                         mediaMetadata.title,
                                         artistsStr,
                                         mediaMetadata.duration,
                                         mediaMetadata.album?.title,
                                     )
-                                    result.onSuccess { lyrics ->
-                                        if (lyrics.isNotBlank() && lyrics != LYRICS_NOT_FOUND) {
-                                            bestLyrics = lyrics
-                                            bestProvider = "Genius"
-                                        }
-                                    }
                                 }
                             } catch (e: Exception) {
                                 reportException(e)
+                                null
+                            }
+                            geniusResult?.onSuccess { lyrics ->
+                                if (lyrics.isNotBlank() && lyrics != LYRICS_NOT_FOUND) {
+                                    bestLyrics = lyrics
+                                    bestProvider = "Genius"
+                                }
                             }
                         }
                     }
@@ -341,33 +319,35 @@ constructor(
         val isNetworkAvailable = try {
             networkConnectivity.isCurrentlyConnected()
         } catch (e: Exception) {
-            // If network check fails, try to proceed anyway
+            // Catch network-related exceptions like UnresolvedAddressException
+            // Still try to proceed in case of false negative
             true
         }
-        
+
         if (!isNetworkAvailable) {
             // Still try to proceed in case of false negative
             return
         }
 
-        val allResult = mutableListOf<LyricsResult>()
+        val allResult = java.util.Collections.synchronizedList(mutableListOf<LyricsResult>())
         val providers = resolveLyricsProviders()
-        currentLyricsJob = CoroutineScope(SupervisorJob()).launch {
-            providers.forEach { provider ->
-                if (provider.isEnabled(context)) {
+        currentLyricsJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            providers.filter { it.isEnabled(context) }.map { provider ->
+                async {
                     try {
-                        provider.getAllLyrics(mediaId, songTitle, songArtists, duration, album) { lyrics ->
-                            val result = LyricsResult(provider.name, lyrics)
-                            allResult += result
-                            callback(result)
+                        withTimeoutOrNull(8000L) {
+                            provider.getAllLyrics(mediaId, songTitle, songArtists, duration, album) { lyrics ->
+                                val result = LyricsResult(provider.name, lyrics)
+                                allResult += result
+                                callback(result)
+                            }
                         }
                     } catch (e: Exception) {
-                        // Catch network-related exceptions like UnresolvedAddressException
                         reportException(e)
                     }
                 }
-            }
-            cache.put(cacheKey, allResult)
+            }.forEach { it.await() }
+            cache.put(cacheKey, allResult.toList())
         }
 
         currentLyricsJob?.join()
