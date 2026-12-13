@@ -193,6 +193,8 @@ buildTypes {
             excludes += "META-INF/LICENSE.md"
             excludes += "META-INF/INDEX.LIST"
             excludes += "META-INF/io.netty.versions.properties"
+            // Rhino (via innertubex) ships localized message bundles; keep base English only.
+            excludes += "org/mozilla/javascript/resources/Messages_*.properties"
         }
     }
 }
