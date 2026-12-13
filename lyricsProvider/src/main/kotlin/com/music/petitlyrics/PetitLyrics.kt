@@ -121,9 +121,9 @@ object PetitLyrics {
         lyricsId: String,
     ): String? {
         val songs = fetchSongs(title, artist, album, TIER_UNSYNCED, gated = false)
-        val match = songs.firstOrNull { it.lyricsId == lyricsId }
-            ?: if (songs.size == 1) songs.firstOrNull() else null
-            ?: return null
+        var match: Song? = songs.firstOrNull { it.lyricsId == lyricsId }
+        if (match == null && songs.size == 1) match = songs.firstOrNull()
+        if (match == null) return null
         val payload = decodeBase64(match.lyricsData) ?: return null
         if (classify(payload) != TIER_UNSYNCED) return null
         return payload.toString(Charsets.UTF_8).takeIf { it.isNotBlank() }
