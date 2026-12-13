@@ -160,7 +160,7 @@ object Lyricify {
             if (words.isEmpty()) continue
             val head = EngineSupport.lrcTimestamp(words.first().first)
             val rendered = words.joinToString("") { (start, wordText) ->
-                "<${EngineSupport.lrcTimestamp(start).removeSurrounding("[", "]}>}$wordText"
+                "<${EngineSupport.lrcTimestamp(start).removeSurrounding("[", "]")}>$wordText"
             }
             out.add(head + rendered)
         }

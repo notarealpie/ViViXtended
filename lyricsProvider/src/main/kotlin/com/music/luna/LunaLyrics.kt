@@ -194,7 +194,7 @@ object LunaLyrics {
                     for ((index, word) in words.withIndex()) {
                         val wordEnd = if (index < words.size - 1) words[index + 1].first else lineEnd
                         if (wordEnd > word.first) {
-                            sb.append("<${EngineSupport.lrcTimestamp(word.first).removeSurrounding("[", "]}>")}")
+                            sb.append("<${EngineSupport.lrcTimestamp(word.first).removeSurrounding("[", "]")}>$wordText")
                             sb.append(word.second)
                         }
                     }

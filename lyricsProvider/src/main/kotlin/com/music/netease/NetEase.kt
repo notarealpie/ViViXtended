@@ -418,7 +418,7 @@ object NetEase {
             if (fullText.isEmpty()) continue
             val head = EngineSupport.lrcTimestamp(words.first().first)
             val body = words.joinToString("") { (start, wordText) ->
-                "<${EngineSupport.lrcTimestamp(start).removeSurrounding("[", "]}>}$wordText"
+                "<${EngineSupport.lrcTimestamp(start).removeSurrounding("[", "]")}>$wordText"
             }
             out.add(head + body)
         }
