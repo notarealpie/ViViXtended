@@ -159,6 +159,17 @@ object AudioVideoMatchCache {
         }
     }
 
+    fun getCachedCounterpart(
+        currentId: String,
+        targetMode: MediaFormatMode,
+    ): MediaMetadata? {
+        if (!isLoaded) return null
+        return when (targetMode) {
+            MediaFormatMode.VIDEO -> songIdToPair[currentId]?.video?.toMediaMetadata(MediaFormatMode.VIDEO)
+            MediaFormatMode.SONG -> videoIdToPair[currentId]?.song?.toMediaMetadata(MediaFormatMode.SONG)
+        }
+    }
+
     suspend fun getCounterpart(
         context: Context,
         currentId: String,

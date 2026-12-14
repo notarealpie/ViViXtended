@@ -153,6 +153,7 @@ class PlayerConnection(
     val crossfadeOutgoingItem = service.crossfadeOutgoingItem
     val crossfadeIncomingItem = service.crossfadeIncomingItem
     val crossfadeProgress = service.crossfadeProgressFlow
+    val pendingVideoRedirectId = service.pendingVideoRedirectId
     val currentSong =
         mediaMetadata.flatMapLatest {
             database.song(it?.id)
@@ -618,8 +619,8 @@ class PlayerConnection(
         mediaItem: MediaItem?,
         reason: Int,
     ) {
-        mediaMetadata.value = mediaItem?.metadata
         val p = attachedPlayer ?: player
+        mediaMetadata.value = p.currentMetadata ?: mediaItem?.metadata
         currentMediaItemIndex.value = p.currentMediaItemIndex
         currentWindowIndex.value = p.getCurrentQueueIndex()
         updateCanSkipPreviousAndNext()

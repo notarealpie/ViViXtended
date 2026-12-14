@@ -402,6 +402,7 @@ class MusicService :
     private var playQueueJob: Job? = null
     private var videoRedirectJob: Job? = null
     private val suppressedVideoRedirectIds = ConcurrentHashMap.newKeySet<String>()
+    val pendingVideoRedirectId = MutableStateFlow<String?>(null)
 
     val currentMediaMetadata = MutableStateFlow<MediaMetadata?>(null)
     private val currentSong =
@@ -771,6 +772,10 @@ class MusicService :
         playerInitialized.value = true
         _playerFlow.value = player
         Timber.tag(TAG).d("Player successfully initialized")
+
+        scope.launch(Dispatchers.IO + SilentHandler) {
+            AudioVideoMatchCache.ensureLoaded(this@MusicService)
+        }
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         setupAudioFocusRequest()
@@ -2930,44 +2935,83 @@ class MusicService :
     internal fun allowVideoPlaybackOnce(videoId: String) {
         if (videoId.isNotBlank()) {
             suppressedVideoRedirectIds.add(videoId)
+            if (pendingVideoRedirectId.value == videoId) {
+                videoRedirectJob?.cancel()
+                videoRedirectJob = null
+                pendingVideoRedirectId.value = null
+            }
         }
+    }
+
+    private fun isVideoRedirectAllowed(): Boolean =
+        dataStore.get(RedirectVideosToMusicKey, false) &&
+            !(::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost)
+
+    private fun getUpcomingMediaItemIndex(targetPlayer: Player = player): Int {
+        val timeline = targetPlayer.currentTimeline
+        if (timeline.isEmpty) return C.INDEX_UNSET
+        val currentIndex = targetPlayer.currentMediaItemIndex
+        if (currentIndex == C.INDEX_UNSET || currentIndex !in 0 until targetPlayer.mediaItemCount) {
+            return C.INDEX_UNSET
+        }
+        val effectiveRepeatMode =
+            if (targetPlayer.repeatMode == REPEAT_MODE_ONE) REPEAT_MODE_OFF else targetPlayer.repeatMode
+        return timeline.getNextWindowIndex(currentIndex, effectiveRepeatMode, targetPlayer.shuffleModeEnabled)
     }
 
     private fun maybeRedirectVideoToMusic(mediaItem: MediaItem?) {
         videoRedirectJob?.cancel()
         videoRedirectJob = null
+        pendingVideoRedirectId.value = null
 
         val meta = mediaItem?.metadata ?: return
         if (!meta.isVideoSong) return
         if (suppressedVideoRedirectIds.remove(meta.id)) return
-        if (!dataStore.get(RedirectVideosToMusicKey, false)) return
-        if (::listenTogetherManager.isInitialized && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) return
+        if (!isVideoRedirectAllowed()) return
 
+        AudioVideoMatchCache.getCachedCounterpart(meta.id, MediaFormatMode.SONG)
+            ?.takeIf { !it.isVideoSong && it.id != meta.id }
+            ?.let { cached ->
+                replaceCurrentMediaItemInPlace(
+                    expectedMediaId = meta.id,
+                    targetMetadata = cached,
+                    preservePosition = true,
+                )
+                return
+            }
+
+        pendingVideoRedirectId.value = meta.id
         videoRedirectJob = scope.launch {
-            val target = withContext(Dispatchers.IO) {
-                val cached = AudioVideoMatchCache.getCounterpart(this@MusicService, meta.id, MediaFormatMode.SONG)
-                    ?.takeIf { !it.isVideoSong && it.id != meta.id }
-                if (cached != null) {
-                    cached
-                } else {
-                    val candidates = AudioVideoMatcher.searchCandidates(meta, MediaFormatMode.SONG)
-                    AudioVideoMatcher.pickBestMatch(
-                        source = meta,
-                        candidates = candidates,
-                        targetMode = MediaFormatMode.SONG,
-                        minScore = 50.0,
-                    )?.takeIf { !it.isVideoSong && it.id != meta.id }?.also { matched ->
-                        AudioVideoMatchCache.putPair(this@MusicService, song = matched, video = meta)
+            try {
+                val target = withContext(Dispatchers.IO) {
+                    val cached = AudioVideoMatchCache.getCounterpart(this@MusicService, meta.id, MediaFormatMode.SONG)
+                        ?.takeIf { !it.isVideoSong && it.id != meta.id }
+                    if (cached != null) {
+                        cached
+                    } else {
+                        val candidates = AudioVideoMatcher.searchCandidates(meta, MediaFormatMode.SONG)
+                        AudioVideoMatcher.pickBestMatch(
+                            source = meta,
+                            candidates = candidates,
+                            targetMode = MediaFormatMode.SONG,
+                            minScore = 50.0,
+                        )?.takeIf { !it.isVideoSong && it.id != meta.id }?.also { matched ->
+                            AudioVideoMatchCache.putPair(this@MusicService, song = matched, video = meta)
+                        }
                     }
-                }
-            } ?: return@launch
+                } ?: return@launch
 
-            if (!isActive) return@launch
-            replaceCurrentMediaItemInPlace(
-                expectedMediaId = meta.id,
-                targetMetadata = target,
-                preservePosition = true,
-            )
+                if (!isActive) return@launch
+                replaceCurrentMediaItemInPlace(
+                    expectedMediaId = meta.id,
+                    targetMetadata = target,
+                    preservePosition = true,
+                )
+            } finally {
+                if (pendingVideoRedirectId.value == meta.id) {
+                    pendingVideoRedirectId.value = null
+                }
+            }
         }
     }
 
@@ -3072,20 +3116,86 @@ class MusicService :
         // Cancel any in-flight prefetch from the previous song
         prefetchJob?.cancel()
 
-        val nextIndex = player.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return  // no next track (end of queue / repeat-one)
+        val nextIndex = getUpcomingMediaItemIndex(player)
+        if (nextIndex == C.INDEX_UNSET) return
 
-        val nextMediaId = player.getMediaItemAt(nextIndex).mediaId
+        val nextItem = player.getMediaItemAt(nextIndex)
+        val initialNextMediaId = nextItem.mediaId
+        val nextMeta = nextItem.metadata
+        val shouldRedirectNext =
+            nextMeta?.isVideoSong == true &&
+                isVideoRedirectAllowed() &&
+                !suppressedVideoRedirectIds.contains(initialNextMediaId)
 
-        // Nothing to do — URL is already cached and hasn't expired
-        val cachedEntry = songUrlCache[nextMediaId]
-        if (cachedEntry != null && cachedEntry.expiresAtMs > System.currentTimeMillis()) return
+        var resolvedNextMediaId = initialNextMediaId
+        var needsAsyncRedirect = false
+        if (shouldRedirectNext && nextMeta != null) {
+            val cachedSong = AudioVideoMatchCache.getCachedCounterpart(initialNextMediaId, MediaFormatMode.SONG)
+                ?.takeIf { !it.isVideoSong && it.id != initialNextMediaId }
+            if (cachedSong != null && nextIndex != player.currentMediaItemIndex) {
+                database.query {
+                    insert(cachedSong)
+                }
+                player.replaceMediaItem(nextIndex, cachedSong.toMediaItem())
+                resolvedNextMediaId = cachedSong.id
+            } else if (cachedSong == null) {
+                needsAsyncRedirect = true
+            }
+        }
+
+        // Nothing to do — URL is already cached and hasn't expired, and no video redirect needed
+        val cachedEntry = songUrlCache[resolvedNextMediaId]
+        if (!needsAsyncRedirect && cachedEntry != null && cachedEntry.expiresAtMs > System.currentTimeMillis()) return
 
         prefetchJob = scope.launch(Dispatchers.IO + SilentHandler) {
-            Timber.tag(TAG).d("[Prefetch] Resolving stream URL for next track: $nextMediaId")
+            if (needsAsyncRedirect && nextMeta != null) {
+                val matched = AudioVideoMatchCache.getCounterpart(this@MusicService, initialNextMediaId, MediaFormatMode.SONG)
+                    ?.takeIf { !it.isVideoSong && it.id != initialNextMediaId }
+                    ?: run {
+                        val candidates = AudioVideoMatcher.searchCandidates(nextMeta, MediaFormatMode.SONG)
+                        AudioVideoMatcher.pickBestMatch(
+                            source = nextMeta,
+                            candidates = candidates,
+                            targetMode = MediaFormatMode.SONG,
+                            minScore = 50.0,
+                        )?.takeIf { !it.isVideoSong && it.id != initialNextMediaId }?.also { found ->
+                            AudioVideoMatchCache.putPair(this@MusicService, song = found, video = nextMeta)
+                        }
+                    }
+
+                if (matched != null && isActive) {
+                    val swapped = withContext(Dispatchers.Main) {
+                        if (!isActive ||
+                            nextIndex !in 0 until player.mediaItemCount ||
+                            nextIndex == player.currentMediaItemIndex ||
+                            player.getMediaItemAt(nextIndex).mediaId != initialNextMediaId ||
+                            suppressedVideoRedirectIds.contains(initialNextMediaId) ||
+                            !isVideoRedirectAllowed()
+                        ) {
+                            false
+                        } else {
+                            database.query {
+                                insert(matched)
+                            }
+                            player.replaceMediaItem(nextIndex, matched.toMediaItem())
+                            true
+                        }
+                    }
+                    if (swapped) {
+                        resolvedNextMediaId = matched.id
+                    }
+                }
+            }
+
+            if (!isActive) return@launch
+            val targetMediaId = resolvedNextMediaId
+            val existingEntry = songUrlCache[targetMediaId]
+            if (existingEntry != null && existingEntry.expiresAtMs > System.currentTimeMillis()) return@launch
+
+            Timber.tag(TAG).d("[Prefetch] Resolving stream URL for next track: $targetMediaId")
             val result = runCatching {
                 YTPlayerUtils.playerResponseForPlayback(
-                    videoId = nextMediaId,
+                    videoId = targetMediaId,
                     audioQuality = audioQuality,
                     connectivityManager = connectivityManager,
                     context = this@MusicService,
@@ -3094,8 +3204,8 @@ class MusicService :
             result.getOrNull()?.getOrNull()?.let { playbackData ->
                 // Only write to cache if the job wasn't cancelled while we were resolving
                 if (isActive) {
-                    cachePlaybackTrackingData(nextMediaId, playbackData)
-                    songUrlCache[nextMediaId] =
+                    cachePlaybackTrackingData(targetMediaId, playbackData)
+                    songUrlCache[targetMediaId] =
                         CachedStream(
                             url = playbackData.streamUrl,
                             expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
@@ -3105,19 +3215,19 @@ class MusicService :
                             rangeChunkSizeBytes = playbackData.rangeChunkSizeBytes,
                             useRangeChunks = playbackData.useRangeChunks,
                         )
-                    Timber.tag(TAG).d("[Prefetch] Cached stream URL for $nextMediaId (expires in ${playbackData.streamExpiresInSeconds}s)")
+                    Timber.tag(TAG).d("[Prefetch] Cached stream URL for $targetMediaId (expires in ${playbackData.streamExpiresInSeconds}s)")
 
                     playbackData.format?.let { format ->
                         val loudnessDb = playbackData.audioConfig?.loudnessDb
                         val perceptualLoudnessDb = playbackData.audioConfig?.perceptualLoudnessDb
                         val resolvedLoudness = (loudnessDb ?: perceptualLoudnessDb)?.toFloat()
                         if (resolvedLoudness != null) {
-                            trackLoudnessCache[nextMediaId] = resolvedLoudness
+                            trackLoudnessCache[targetMediaId] = resolvedLoudness
                         }
                         database.query {
                             upsert(
                                 FormatEntity(
-                                    id = nextMediaId,
+                                    id = targetMediaId,
                                     itag = format.itag,
                                     mimeType = format.mimeType.split(";")[0],
                                     codecs = format.mimeType.split("codecs=").getOrNull(1)?.removeSurrounding("\"") ?: "mp3",
@@ -3131,13 +3241,13 @@ class MusicService :
                             )
                         }
                         scope.launch {
-                            if (nextMediaId == player.currentMediaItem?.mediaId) {
+                            if (targetMediaId == player.currentMediaItem?.mediaId) {
                                 setupLoudnessEnhancer()
                             }
                         }
                     }
                 }
-            } ?: Timber.tag(TAG).d("[Prefetch] Could not resolve stream URL for $nextMediaId — will resolve on demand")
+            } ?: Timber.tag(TAG).d("[Prefetch] Could not resolve stream URL for $targetMediaId — will resolve on demand")
         }
     }
 
@@ -4373,6 +4483,7 @@ class MusicService :
     override fun onDestroy() {
         isRunning = false
         videoRedirectJob?.cancel()
+        pendingVideoRedirectId.value = null
         stopPlaybackReportTicker()
         val finalInstanceId = currentPlaybackInstanceId
         val finalPositionMs = runCatching { player.currentPosition.coerceAtLeast(0L) }.getOrDefault(0L)
@@ -4704,7 +4815,9 @@ class MusicService :
             }
             // For repeat-one at the natural end of the track, crossfade back into the same track.
             trigger == CrossfadeTrigger.AUTO && savedRepeatMode == REPEAT_MODE_ONE -> player.currentMediaItemIndex
-            // Natural end-of-track advance, or a manual "next" skip.
+            // Manual "next" skip should advance past repeat-one just like ExoPlayer's seekToNext.
+            trigger == CrossfadeTrigger.MANUAL_NEXT -> getUpcomingMediaItemIndex(player)
+            // Natural end-of-track advance.
             else -> player.nextMediaItemIndex
         }
         if (targetIndex == C.INDEX_UNSET) return
@@ -4778,7 +4891,7 @@ class MusicService :
         if (!crossfadeEnabled || !crossfadeManualSkipEnabled) return false
         if (isCrossfading) return false
         if (castConnectionHandler?.isCasting?.value == true) return false
-        if (!player.hasNextMediaItem()) return false
+        if (getUpcomingMediaItemIndex(player) == C.INDEX_UNSET) return false
         if (player.duration == C.TIME_UNSET) return false
         if (crossfadeGapless && isNextItemGapless()) return false
 
@@ -5220,6 +5333,7 @@ class MusicService :
         scheduleCrossfade()
         maybeLoadMore(Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
         prefetchNextTrack()
+        maybeRedirectVideoToMusic(player.currentMediaItem)
         if (dataStore.get(PersistentQueueKey, true)) {
             saveQueueToDisk()
         }

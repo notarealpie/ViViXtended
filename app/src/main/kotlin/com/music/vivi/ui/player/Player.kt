@@ -501,6 +501,7 @@ fun BottomSheetPlayer(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val nextMediaMetadata by playerConnection.nextMediaMetadata.collectAsState()
     val crossfadeIncomingItem by playerConnection.crossfadeIncomingItem.collectAsState()
+    val pendingVideoRedirectId by playerConnection.pendingVideoRedirectId.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val automix by playerConnection.service.automixItems.collectAsState()
     val repeatMode by playerConnection.repeatMode.collectAsState()
@@ -1050,9 +1051,9 @@ fun BottomSheetPlayer(
         }
     }
 
-    LaunchedEffect(mediaMetadata?.id, isAudioVideoFeatureEnabled) {
+    LaunchedEffect(mediaMetadata?.id, isAudioVideoFeatureEnabled, pendingVideoRedirectId) {
         val meta = mediaMetadata
-        if (!isAudioVideoFeatureEnabled || meta == null) {
+        if (!isAudioVideoFeatureEnabled || meta == null || pendingVideoRedirectId == meta.id) {
             currentFormatMode = MediaFormatMode.SONG
             resolvedVideoStreamSet = null
             isLoadingVideoStream = false
@@ -1275,7 +1276,12 @@ fun BottomSheetPlayer(
                 delay(100) // Update more frequently for smoother progress bar
                 if (sliderPosition == null) { // Only update if user isn't dragging
                     position = playerConnection.player.currentPosition
-                    duration = playerConnection.player.duration
+                    val playerDuration = playerConnection.player.duration
+                    duration = if (playerDuration != C.TIME_UNSET) {
+                        playerDuration
+                    } else {
+                        playerConnection.mediaMetadata.value?.duration?.takeIf { it > 0 }?.let { it * 1000L } ?: C.TIME_UNSET
+                    }
                 }
             }
         }
@@ -1286,7 +1292,12 @@ fun BottomSheetPlayer(
     LaunchedEffect(playbackState, mediaMetadata?.id) {
         if (!isCasting) {
             position = playerConnection.player.currentPosition
-            duration = playerConnection.player.duration
+            val playerDuration = playerConnection.player.duration
+            duration = if (playerDuration != C.TIME_UNSET) {
+                playerDuration
+            } else {
+                mediaMetadata?.duration?.takeIf { it > 0 }?.let { it * 1000L } ?: C.TIME_UNSET
+            }
         }
     }
 
