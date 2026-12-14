@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -574,14 +575,16 @@ fun MusicVideoSurface(
         modifier = modifier.background(Color.Black),
     ) {
         if (!fallbackArtworkUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = fallbackArtworkUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(1f - videoAlpha * 0.85f),
-            )
+            key(fallbackArtworkUrl) {
+                AsyncImage(
+                    model = fallbackArtworkUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(1f - videoAlpha * 0.85f),
+                )
+            }
         }
 
         AndroidView(
