@@ -152,7 +152,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun HistoryScreen(
     navController: NavController,
-    viewModel: HistoryViewModel = hiltViewModel(LocalActivity.current as ViewModelStoreOwner),
+    viewModel: HistoryViewModel = (LocalActivity.current as? ViewModelStoreOwner)?.let { hiltViewModel(it) } ?: hiltViewModel(),
 ) {
     val context = LocalContext.current
     val menuState = LocalMenuState.current
@@ -178,9 +178,10 @@ fun HistoryScreen(
         mutableStateOf(TextFieldValue())
     }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(isSearching) {
-        if (isSearching) {
-            focusRequester.requestFocus()
+    LaunchedEffect(isSearching, inSelectMode) {
+        if (isSearching && !inSelectMode) {
+            kotlinx.coroutines.yield()
+            runCatching { focusRequester.requestFocus() }
         }
     }
     if (isSearching) {
@@ -267,12 +268,16 @@ fun HistoryScreen(
                 onSelectSource = switchSource,
                 onForceSync = viewModel::forceSyncMissingHistory,
                 onCheckedChange = { eventId, checked ->
-                    if (checked) selection.add(eventId) else selection.remove(eventId)
+                    if (checked) {
+                        if (eventId !in selection) selection.add(eventId)
+                    } else {
+                        selection.remove(eventId)
+                    }
                 },
                 onEnterSelectMode = { eventId ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     inSelectMode = true
-                    selection.add(eventId)
+                    if (eventId !in selection) selection.add(eventId)
                 },
                 onShowLocalSongMenu = { event ->
                     menuState.show {
@@ -681,8 +686,8 @@ private fun HistoryFeedContent(
                         items = flatRemoteItems,
                         key = { item ->
                             when (item) {
-                                is FlatHistoryItem.RemoteHeader -> "remote_header_${item.title}"
-                                is FlatHistoryItem.RemoteSong -> "remote_${item.sectionTitle}_${item.song.id}_${item.index}"
+                                is FlatHistoryItem.RemoteHeader -> "remote_header_${item.sectionIndex}_${item.title}"
+                                is FlatHistoryItem.RemoteSong -> "remote_${item.sectionIndex}_${item.song.id}_${item.index}"
                                 else -> item.hashCode()
                             }
                         },
@@ -696,10 +701,10 @@ private fun HistoryFeedContent(
                     ) { item ->
                         when (item) {
                             is FlatHistoryItem.RemoteHeader -> {
-                                val sectionMediaItems = remember(flatRemoteItems, item.title) {
+                                val sectionMediaItems = remember(flatRemoteItems, item.sectionIndex) {
                                     flatRemoteItems
                                         .filterIsInstance<FlatHistoryItem.RemoteSong>()
-                                        .filter { it.sectionTitle == item.title }
+                                        .filter { it.sectionIndex == item.sectionIndex }
                                         .map { it.song.toMediaItem() }
                                 }
                                 NavigationTitle(
@@ -948,7 +953,7 @@ private fun HistorySourceSwitcher(
                     }
                 },
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(if (source == HistorySource.LOCAL) 0.8f else 1.2f)
                     .height(48.dp)
                     .semantics { role = Role.RadioButton },
                 colors = ToggleButtonDefaults.colors(
@@ -962,14 +967,14 @@ private fun HistorySourceSwitcher(
                 } else {
                     ButtonGroupDefaults.connectedTrailingButtonShapes()
                 },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
             ) {
                 Icon(
                     painter = painterResource(if (isSelected) R.drawable.check else iconRes),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.size(ToggleButtonDefaults.IconSpacing))
+                Spacer(modifier = Modifier.size(6.dp))
                 Text(
                     text = stringResource(labelRes),
                     style = MaterialTheme.typography.labelLarge.copy(
