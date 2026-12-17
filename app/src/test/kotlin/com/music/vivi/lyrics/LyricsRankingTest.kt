@@ -82,4 +82,60 @@ class LyricsRankingTest {
         assertTrue("QQ" in restored)
         assertEquals(LyricsProviderRegistry.getDefaultProviderOrder().size, restored.size)
     }
+
+    @Test
+    fun allZeroCandidateLosesToRealSyncedCandidateUnderPrioritizeSync() {
+        val zeroWord = "[00:00.00]<00:00.00>Fake <00:00.00>sync"
+        val realLine = "[00:12.00]Real synced line"
+
+        val zeroScored = scored(
+            candidate(zeroWord, 0, title = "Song", artist = "Artist", durationSec = 200),
+            syncRank = LyricsRanking.syncRankOf(LyricsUtils.getSyncType(zeroWord)),
+            matchScore = 8,
+        )
+        val realScored = scored(
+            candidate(realLine, 3, title = "Song", artist = "Artist", durationSec = 200),
+            syncRank = LyricsRanking.syncRankOf(LyricsUtils.getSyncType(realLine)),
+            matchScore = 7,
+        )
+
+        assertEquals(0, zeroScored.syncRank)
+        assertEquals(1, realScored.syncRank)
+        assertEquals(realLine, LyricsRanking.pick(listOf(zeroScored, realScored), prioritizeSync = true)?.candidate?.lyrics)
+    }
+
+    @Test
+    fun metadataBackedLrcLibCandidateOutranksNeutralSameSyncTier() {
+        val neutralCandidate = scored(candidate("[00:10.00]Neutral", 0), syncRank = 1, matchScore = null)
+        val lrcLibCandidateObj = candidate(
+            "[00:10.00]LrcLib",
+            index = 2,
+            title = "Real Song",
+            artist = "Real Artist",
+            durationSec = 208,
+            album = "Real Album",
+        )
+        val lrcLibScored = scored(
+            lrcLibCandidateObj,
+            syncRank = 1,
+            matchScore = LyricsRanking.matchScore("Real Song", "Real Artist", 200, "Real Album", lrcLibCandidateObj),
+        )
+
+        assertTrue((lrcLibScored.matchScore ?: 0) == LyricsRanking.NEUTRAL)
+        assertEquals(
+            "[00:10.00]Neutral",
+            LyricsRanking.pick(listOf(neutralCandidate, lrcLibScored), prioritizeSync = true)?.candidate?.lyrics,
+        )
+
+        val exactLrcLibObj = lrcLibCandidateObj.copy(sourceDurationSec = 201)
+        val exactLrcLibScored = scored(
+            exactLrcLibObj,
+            syncRank = 1,
+            matchScore = LyricsRanking.matchScore("Real Song", "Real Artist", 200, "Real Album", exactLrcLibObj),
+        )
+        assertEquals(
+            "[00:10.00]LrcLib",
+            LyricsRanking.pick(listOf(neutralCandidate, exactLrcLibScored), prioritizeSync = true)?.candidate?.lyrics,
+        )
+    }
 }

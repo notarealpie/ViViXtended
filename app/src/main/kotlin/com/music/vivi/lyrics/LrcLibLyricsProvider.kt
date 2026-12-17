@@ -34,4 +34,22 @@ object LrcLibLyricsProvider : LyricsProvider {
     ) {
         LrcLib.getAllLyrics(title, artist, duration, album, callback)
     }
+
+    override suspend fun getCandidates(
+        id: String,
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String?,
+    ): List<LyricsCandidate> = LrcLib.getCandidates(title, artist, duration, album).map { c ->
+        LyricsCandidate(
+            providerName = name,
+            lyrics = c.lyrics,
+            sourceTitle = c.sourceTitle,
+            sourceArtist = c.sourceArtist,
+            sourceDurationSec = c.sourceDurationSec,
+            sourceAlbum = c.sourceAlbum,
+            videoIdKeyed = c.videoIdKeyed,
+        )
+    }
 }

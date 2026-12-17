@@ -323,55 +323,19 @@ object LyricsUtils {
         WORD, LINE, NONE
     }
 
+    /**
+     * Detects sync granularity while rejecting placeholder all-zero timestamps
+     * (e.g. "[00:00:00]", "[00:00.00]", or "[00:00.00]<00:00.00>").
+     */
     fun getSyncType(lyrics: String): SyncType {
         if (lyrics.isBlank()) return SyncType.NONE
+        val parsed = parseLyrics(lyrics)
+        if (parsed.isEmpty()) return SyncType.NONE
 
-        val unescapedLyrics = lyrics
-            .trim()
-            .replace("\uFEFF", "")
-            .removePrefix("\"")
-            .removeSuffix("\"")
-            .replace("\\\\", "\\")
-            .replace("\\n", "\n")
-            .replace("\\r", "\r")
-            .replace("\\t", "\t")
-
-        val decodedLyrics = decodeHtmlEntities(unescapedLyrics)
-        
-        val lines = decodedLyrics.lines()
-            .filter { it.isNotBlank() && !it.trim().startsWith("[offset:") }
-        
-        val isRichSync = lines.any { line ->
-            RICH_SYNC_LINE_REGEX.matches(line.trim()) && 
-            RICH_SYNC_WORD_REGEX.containsMatchIn(line)
+        if (parsed.any { entry -> entry.words?.any { it.startTime > 0.0 } == true }) {
+            return SyncType.WORD
         }
-        
-        if (isRichSync) return SyncType.WORD
-
-        var hasLineSync = false
-        var hasWordSync = false
-
-        for (i in lines.indices) {
-            val line = lines[i].trim()
-            if (!line.startsWith("<") || !line.endsWith(">")) {
-                if (LINE_REGEX.matches(line)) {
-                    hasLineSync = true
-                    if (i + 1 < lines.size) {
-                        val nextLine = lines[i + 1].trim()
-                        if (nextLine.startsWith("<") && nextLine.endsWith(">")) {
-                            hasWordSync = true
-                            break
-                        }
-                    }
-                }
-            }
-        }
-
-        return when {
-            hasWordSync -> SyncType.WORD
-            hasLineSync -> SyncType.LINE
-            else -> SyncType.NONE
-        }
+        return if (parsed.any { it.time > 0L }) SyncType.LINE else SyncType.NONE
     }
 
     fun parseLyrics(lyrics: String): List<LyricsEntry> {
@@ -410,15 +374,8 @@ object LyricsUtils {
      * Placeholder zero-timestamped lines such as "[00:00:00] abcd" or "[00:00.00] abcd"
      * across the entire track are treated as non-synced plain lyrics.
      */
-    fun isSyncedLyrics(lyrics: String?): Boolean {
-        val trimmed = lyrics?.trim() ?: return false
-        if (trimmed.isEmpty() || !trimmed.startsWith("[")) return false
-        val parsed = parseLyrics(trimmed)
-        if (parsed.isEmpty()) return false
-        return parsed.any { entry ->
-            entry.time > 0L || (entry.words?.any { it.startTime > 0.0 || it.endTime > 0.0 } == true)
-        }
-    }
+    fun isSyncedLyrics(lyrics: String?): Boolean =
+        !lyrics.isNullOrBlank() && getSyncType(lyrics) != SyncType.NONE
 
     /**
      * Parses plain (non-synced) lyrics, stripping any zero/placeholder timestamp prefixes
