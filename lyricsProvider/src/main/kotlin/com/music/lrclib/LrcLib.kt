@@ -6,15 +6,17 @@ package com.music.lrclib
 
 import com.music.lrclib.models.Track
 import com.music.lrclib.models.bestMatchingFor
-import com.music.lrclib.models.bestMatchingForRelaxed
+import com.music.lyricsprovider.model.ProviderCandidate
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
@@ -24,6 +26,12 @@ import kotlin.math.abs
 object LrcLib {
     private val client by lazy {
         HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 4000
+                requestTimeoutMillis = 5000
+                socketTimeoutMillis = 5000
+            }
+
             install(ContentNegotiation) {
                 json(
                     Json {
@@ -77,67 +85,104 @@ object LrcLib {
         return cleaned.trim()
     }
 
+    private fun Track.hasSyncedContent(): Boolean =
+        (hasWordSync == true && !lyricsfile.isNullOrBlank()) || !syncedLyrics.isNullOrBlank()
+
+    private fun Track.hasAnyContent(): Boolean =
+        hasSyncedContent() || !plainLyrics.isNullOrBlank()
+
     private suspend fun queryLyricsWithParams(
         trackName: String? = null,
         artistName: String? = null,
         albumName: String? = null,
         query: String? = null,
-    ): List<Track> = runCatching {
+    ): List<Track> = try {
         client.get("/api/search") {
             if (query != null) parameter("q", query)
             if (trackName != null) parameter("track_name", trackName)
             if (artistName != null) parameter("artist_name", artistName)
             if (albumName != null) parameter("album_name", albumName)
         }.body<List<Track>>()
-    }.getOrDefault(emptyList())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     private suspend fun queryLyrics(
         artist: String,
         title: String,
         album: String? = null,
+        duration: Int = -1,
     ): List<Track> {
         val cleanedTitle = cleanTitle(title)
         val cleanedArtist = cleanArtist(artist)
-        
-        // Strategy 1: Search with cleaned title and artist
-        var results = queryLyricsWithParams(
-            trackName = cleanedTitle,
-            artistName = cleanedArtist,
-            albumName = album
-        ).filter { it.syncedLyrics != null || it.plainLyrics != null }
-        
-        if (results.isNotEmpty()) return results
-        
-        // Strategy 2: Search with cleaned title only (artist might be different)
-        results = queryLyricsWithParams(
-            trackName = cleanedTitle
-        ).filter { it.syncedLyrics != null || it.plainLyrics != null }
-        
-        if (results.isNotEmpty()) return results
-        
-        // Strategy 3: Use q parameter with combined search
-        results = queryLyricsWithParams(
-            query = "$cleanedArtist $cleanedTitle"
-        ).filter { it.syncedLyrics != null || it.plainLyrics != null }
-        
-        if (results.isNotEmpty()) return results
-        
-        // Strategy 4: Use q parameter with just title
-        results = queryLyricsWithParams(
-            query = cleanedTitle
-        ).filter { it.syncedLyrics != null || it.plainLyrics != null }
-        
-        if (results.isNotEmpty()) return results
-        
-        // Strategy 5: Try original title if different from cleaned
-        if (cleanedTitle != title.trim()) {
-            results = queryLyricsWithParams(
-                trackName = title.trim(),
-                artistName = artist.trim()
-            ).filter { it.syncedLyrics != null || it.plainLyrics != null }
+        val merged = linkedMapOf<Int, Track>()
+
+        fun addTracks(tracks: List<Track>) {
+            for (track in tracks) {
+                if (track.hasAnyContent()) {
+                    merged.putIfAbsent(track.id, track)
+                }
+            }
         }
-        
-        return results
+
+        fun hasCredibleSyncedMatch(): Boolean =
+            merged.values.any { track ->
+                track.hasSyncedContent() &&
+                    (duration <= 0 || abs(track.duration.toInt() - duration) <= 10)
+            }
+
+        // Strategy 1a: Exact cleaned metadata with album (if provided).
+        if (!album.isNullOrBlank()) {
+            addTracks(
+                queryLyricsWithParams(
+                    trackName = cleanedTitle,
+                    artistName = cleanedArtist,
+                    albumName = album,
+                )
+            )
+            if (hasCredibleSyncedMatch()) return merged.values.toList()
+        }
+
+        // Strategy 1b: Cleaned title + artist without album filter so album mismatches
+        // or plain-only album hits do not hide synced tracks.
+        addTracks(
+            queryLyricsWithParams(
+                trackName = cleanedTitle,
+                artistName = cleanedArtist,
+            )
+        )
+        if (hasCredibleSyncedMatch()) return merged.values.toList()
+
+        // Strategy 2: Cleaned title only (artist credit may differ).
+        if (merged.values.none { it.hasSyncedContent() }) {
+            addTracks(queryLyricsWithParams(trackName = cleanedTitle))
+            if (hasCredibleSyncedMatch()) return merged.values.toList()
+        }
+
+        // Strategy 3: Combined q search when no synced candidate has been found yet.
+        if (merged.values.none { it.hasSyncedContent() }) {
+            addTracks(queryLyricsWithParams(query = "$cleanedArtist $cleanedTitle"))
+            if (hasCredibleSyncedMatch()) return merged.values.toList()
+        }
+
+        // Strategy 4: q search with title only when nothing at all matched.
+        if (merged.isEmpty()) {
+            addTracks(queryLyricsWithParams(query = cleanedTitle))
+        }
+
+        // Strategy 5: Original uncleaned title + artist fallback.
+        if (merged.isEmpty() && (cleanedTitle != title.trim() || cleanedArtist != artist.trim())) {
+            addTracks(
+                queryLyricsWithParams(
+                    trackName = title.trim(),
+                    artistName = artist.trim(),
+                )
+            )
+        }
+
+        return merged.values.toList()
     }
 
     suspend fun getLyrics(
@@ -145,30 +190,78 @@ object LrcLib {
         artist: String,
         duration: Int,
         album: String? = null,
-    ) = runCatching {
-        val tracks = queryLyrics(artist, title, album)
+    ) = try {
+        val tracks = queryLyrics(artist, title, album, duration)
         val cleanedTitle = cleanTitle(title)
         val cleanedArtist = cleanArtist(artist)
 
-        val res = when {
-            duration == -1 -> {
-                tracks.bestMatchingFor(duration, cleanedTitle, cleanedArtist)?.let { track ->
-                    resolveLyricsText(track)
-                }?.let(LrcLib::Lyrics)
-            }
-            else -> {
-                // Try with relaxed duration matching (±5 seconds instead of ±2)
-                tracks.bestMatchingForRelaxed(duration)?.let { track ->
-                    resolveLyricsText(track)
-                }?.let(LrcLib::Lyrics)
-            }
-        }
+        val res = tracks.bestMatchingFor(duration, cleanedTitle, cleanedArtist)?.let { track ->
+            resolveLyricsText(track)
+        }?.let(LrcLib::Lyrics)
 
         if (res != null) {
-            return@runCatching res.text
+            Result.success(res.text)
         } else {
-            throw IllegalStateException("Lyrics unavailable")
+            Result.failure(IllegalStateException("Lyrics unavailable"))
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    /**
+     * Metadata-carrying candidates for LyricsHelper's hybrid ranking.
+     * Does not hard-drop tracks outside ±5s so LyricsRanking can score
+     * title/artist/album/duration evidence against other providers.
+     */
+    suspend fun getCandidates(
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String? = null,
+    ): List<ProviderCandidate> {
+        val tracks = queryLyrics(artist, title, album, duration)
+        if (tracks.isEmpty()) return emptyList()
+
+        val cleanedTitle = cleanTitle(title)
+        val cleanedArtist = cleanArtist(artist)
+
+        val rankedTracks = tracks.sortedByDescending { track ->
+            var score = 0.0
+            if (track.hasWordSync == true && !track.lyricsfile.isNullOrBlank()) score += 4.0
+            else if (!track.syncedLyrics.isNullOrBlank()) score += 2.0
+
+            val titleSim = calculateStringSimilarity(cleanedTitle, track.trackName)
+            val artistSim = calculateStringSimilarity(cleanedArtist, track.artistName)
+            score += (titleSim + artistSim) / 2.0
+
+            if (duration > 0 && track.duration > 0) {
+                val delta = abs(track.duration.toInt() - duration)
+                score += when {
+                    delta <= 2 -> 1.5
+                    delta <= 5 -> 1.0
+                    delta <= 10 -> 0.4
+                    else -> 0.0
+                }
+            }
+            score
+        }
+
+        val candidates = mutableListOf<ProviderCandidate>()
+        for (track in rankedTracks) {
+            currentCoroutineContext().ensureActive()
+            val resolved = resolveLyricsText(track)?.takeIf { it.isNotBlank() } ?: continue
+            candidates += ProviderCandidate(
+                lyrics = resolved,
+                sourceTitle = track.trackName,
+                sourceArtist = track.artistName,
+                sourceDurationSec = track.duration.toInt().coerceAtLeast(0),
+                sourceAlbum = track.albumName,
+            )
+            if (candidates.size >= 5) break
+        }
+        return candidates
     }
 
     suspend fun getAllLyrics(
@@ -178,14 +271,14 @@ object LrcLib {
         album: String? = null,
         callback: (String) -> Unit,
     ) {
-        val tracks = queryLyrics(artist, title, album)
+        val tracks = queryLyrics(artist, title, album, duration)
         val cleanedTitle = cleanTitle(title)
         val cleanedArtist = cleanArtist(artist)
         var count = 0
         var plain = 0
 
         val sortedTracks = when {
-            duration == -1 -> {
+            duration <= 0 -> {
                 tracks.sortedByDescending { track ->
                     var score = 0.0
 
@@ -211,9 +304,9 @@ object LrcLib {
             currentCoroutineContext().ensureActive()
             if (count <= 4) {
                 val resolvedText = resolveLyricsText(track)
-                val isSynced = (track.hasWordSync == true && !track.lyricsfile.isNullOrBlank()) || track.syncedLyrics != null
+                val isSynced = track.hasSyncedContent()
                 if (resolvedText != null) {
-                    if (duration == -1) {
+                    if (duration <= 0) {
                         count++
                         callback(resolvedText)
                     } else if (abs(track.duration.toInt() - duration) <= 5) {

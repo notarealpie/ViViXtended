@@ -326,7 +326,9 @@ fun LyricsMenu(
         ) {
             itemsIndexed(results) { index, result ->
                 val resultShape = listItemShape(index, results.size, radius = 18.dp)
-                val resultSynced = LyricsUtils.isSyncedLyrics(result.lyrics)
+                val resultSyncType = remember(result.lyrics) {
+                    LyricsUtils.getSyncType(result.lyrics)
+                }
                 Surface(
                     shape = resultShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -375,13 +377,20 @@ fun LyricsMenu(
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
-                                if (resultSynced) {
-                                    ExpressiveMenuBadge(
+                                when (resultSyncType) {
+                                    LyricsUtils.SyncType.WORD -> ExpressiveMenuBadge(
+                                        text = stringResource(R.string.lyrics_word_synced_badge),
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        leadingIcon = R.drawable.graphic_eq,
+                                    )
+                                    LyricsUtils.SyncType.LINE -> ExpressiveMenuBadge(
                                         text = stringResource(R.string.lyrics_synced_badge),
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                         leadingIcon = R.drawable.sync,
                                     )
+                                    LyricsUtils.SyncType.NONE -> Unit
                                 }
                             }
                         }
@@ -506,9 +515,9 @@ fun LyricsMenu(
 
     val currentMetadata = mediaMetadataProvider()
     val currentLyricsEntity = lyricsProvider()
-    val isLyricsSynced = remember(currentLyricsEntity?.lyrics) {
+    val lyricsSyncType = remember(currentLyricsEntity?.lyrics) {
         val rawLyrics = currentLyricsEntity?.lyrics
-        !rawLyrics.isNullOrBlank() && LyricsUtils.isSyncedLyrics(rawLyrics)
+        if (rawLyrics.isNullOrBlank()) LyricsUtils.SyncType.NONE else LyricsUtils.getSyncType(rawLyrics)
     }
 
     val onNewAiTranslationClick: () -> Unit = {
@@ -558,7 +567,7 @@ fun LyricsMenu(
                 artworkUrl = currentMetadata.thumbnailUrl,
                 title = currentMetadata.title,
                 subtitle = currentMetadata.artists.joinToString { it.name }.ifBlank { null },
-                badges = if (providerName != null || isLyricsSynced) {
+                badges = if (providerName != null || lyricsSyncType != LyricsUtils.SyncType.NONE) {
                     {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -571,13 +580,20 @@ fun LyricsMenu(
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
-                            if (isLyricsSynced) {
-                                ExpressiveMenuBadge(
+                            when (lyricsSyncType) {
+                                LyricsUtils.SyncType.WORD -> ExpressiveMenuBadge(
+                                    text = stringResource(R.string.lyrics_word_synced_badge),
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    leadingIcon = R.drawable.graphic_eq,
+                                )
+                                LyricsUtils.SyncType.LINE -> ExpressiveMenuBadge(
                                     text = stringResource(R.string.lyrics_synced_badge),
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     leadingIcon = R.drawable.sync,
                                 )
+                                LyricsUtils.SyncType.NONE -> Unit
                             }
                         }
                     }

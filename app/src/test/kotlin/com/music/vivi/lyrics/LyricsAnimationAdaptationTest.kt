@@ -66,4 +66,33 @@ class LyricsAnimationAdaptationTest {
         assertTrue(parsed[0].words == null)
         assertTrue(parsed[1].words == null)
     }
+
+    @Test
+    fun zeroTimestampedLyricsAreTreatedAsUnsynced() {
+        val colonZero = "[00:00:00]First line\n[00:00:00]Second line"
+        val dotZero = "[00:00.00]First line\n[00:00.00]Second line"
+        val richZero = "[00:00.00]<00:00.00>First <00:00.00>line"
+        val companionZero = "[00:00.00]First line\n<First:0.0:0.1|line:0.0:0.2>"
+
+        listOf(colonZero, dotZero, richZero, companionZero).forEach { sample ->
+            assertEquals(LyricsUtils.SyncType.NONE, LyricsUtils.getSyncType(sample))
+            assertFalse(LyricsUtils.isSyncedLyrics(sample))
+        }
+    }
+
+    @Test
+    fun realWordAndLineSyncDetectCorrectSyncType() {
+        val wordRich = "[00:05.00]<00:05.00>Hello <00:05.50>world"
+        val wordCompanion = "[00:05.00]Hello world\n<Hello:5.0:5.5|world:5.5:6.0>"
+        val lineBom = "\uFEFF[00:05.00]Hello world"
+
+        assertEquals(LyricsUtils.SyncType.WORD, LyricsUtils.getSyncType(wordRich))
+        assertTrue(LyricsUtils.isSyncedLyrics(wordRich))
+
+        assertEquals(LyricsUtils.SyncType.WORD, LyricsUtils.getSyncType(wordCompanion))
+        assertTrue(LyricsUtils.isSyncedLyrics(wordCompanion))
+
+        assertEquals(LyricsUtils.SyncType.LINE, LyricsUtils.getSyncType(lineBom))
+        assertTrue(LyricsUtils.isSyncedLyrics(lineBom))
+    }
 }
