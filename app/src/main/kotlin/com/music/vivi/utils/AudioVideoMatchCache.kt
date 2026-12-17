@@ -184,6 +184,11 @@ object AudioVideoMatchCache {
 
     suspend fun getKnownMode(context: Context, id: String): MediaFormatMode? {
         ensureLoaded(context)
+        return getKnownModeSync(id)
+    }
+
+    fun getKnownModeSync(id: String): MediaFormatMode? {
+        if (!isLoaded) return null
         return when {
             videoIdToPair.containsKey(id) -> MediaFormatMode.VIDEO
             songIdToPair.containsKey(id) -> MediaFormatMode.SONG

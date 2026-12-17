@@ -76,6 +76,7 @@ data class ResolvedVideoStreamSet(
     val streams: List<ResolvedVideoStream>,
     val fetchedAtMs: Long,
     val expiresInSeconds: Int,
+    val clientName: String = "",
 ) {
     fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean {
         val safeTtlMs = (expiresInSeconds.coerceAtLeast(120) - 60L) * 1000L
@@ -255,6 +256,7 @@ object VideoStreamResolver {
             streams = deduplicated,
             fetchedAtMs = System.currentTimeMillis(),
             expiresInSeconds = data.expiresInSeconds,
+            clientName = data.clientName,
         )
     }
 

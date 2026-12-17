@@ -6,6 +6,7 @@ package com.music.vivi.utils
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.util.Base64
 import com.music.innertube.models.Thumbnail
 import com.music.innertube.models.response.PlayerResponse
 import com.metrolist.innertubex.InnerTube
@@ -333,6 +334,7 @@ object InnerTubeXPlayer {
                 bundle().extractor.extract(
                     videoId = videoId,
                     hints = hints,
+                    excludedClients = failedStreamClients(videoId) + disabledStreamClients,
                     audioQuality = InnerTubeXAudioQuality.AUTO,
                     clientPlaybackNonce = generateClientPlaybackNonce(),
                 )
@@ -410,6 +412,20 @@ object InnerTubeXPlayer {
             playbackPositionMs = playbackPositionMs,
             initialPlayerTimeMs = initialPlayerTimeMs,
             logger = logger,
+            tokenSupplier = {
+                val visitorData = innerTubeX.visitorData ?: com.music.innertube.YouTube.visitorData.orEmpty()
+                if (visitorData.isBlank()) {
+                    null
+                } else {
+                    tokenProvider.getPoToken(bootstrap.videoId, visitorData, com.music.innertube.YouTube.cookie)
+                        ?.streamingDataToken
+                        ?.let { rawToken ->
+                            runCatching {
+                                Base64.decode(rawToken, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                            }.getOrNull()
+                        }
+                }
+            },
         ).chunks()
 
     /**
@@ -658,6 +674,24 @@ object InnerTubeXPlayer {
                     providers = setOf(PoTokenProviderKind.WEB_BOTGUARD),
                     usesWebView = true,
                 )
+
+            override fun peekCachedPoToken(
+                videoId: String,
+                visitorData: String,
+                cookie: String?,
+            ): PoTokenResult? {
+                val effectiveVisitorData = visitorData.ifBlank {
+                    innerTubeX.visitorData ?: com.music.innertube.YouTube.visitorData.orEmpty()
+                }
+                if (effectiveVisitorData.isBlank()) return null
+                return poTokenGenerator.peekCachedWebClientPoToken(videoId, effectiveVisitorData)?.let { token ->
+                    PoTokenResult(
+                        playerRequestToken = token.playerRequestPoToken,
+                        streamingDataToken = token.streamingDataPoToken,
+                        visitorData = effectiveVisitorData,
+                    )
+                }
+            }
 
             override suspend fun getPoToken(
                 videoId: String,
