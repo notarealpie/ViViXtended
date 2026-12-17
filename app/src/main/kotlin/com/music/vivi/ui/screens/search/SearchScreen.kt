@@ -22,6 +22,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,6 +82,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -104,10 +107,8 @@ import com.music.vivi.LocalDatabase
 import com.music.vivi.LocalIsPlayerExpanded
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.LocalPlayerConnection
-import com.music.vivi.LocalSearchExpandedState
 import com.music.vivi.R
 import com.music.vivi.constants.PauseSearchHistoryKey
-import com.music.vivi.constants.PillTopBarKey
 import com.music.vivi.constants.SearchSource
 import com.music.vivi.db.entities.SearchHistory
 import com.music.vivi.playback.queues.YouTubeQueue
@@ -134,9 +135,7 @@ fun SearchScreen(
     val isPlayerExpanded = LocalIsPlayerExpanded.current
     val playerConnection = LocalPlayerConnection.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val searchExpandedState = LocalSearchExpandedState.current
     val reducedMotion = rememberReducedMotion()
-    val pillTopBar by rememberPreference(PillTopBarKey, defaultValue = false)
 
     val moodAndGenresList by moodAndGenresViewModel.moodAndGenres.collectAsState()
     val thumbnails by moodAndGenresViewModel.thumbnails.collectAsState()
@@ -160,18 +159,10 @@ fun SearchScreen(
 
     val focusRequester = remember { FocusRequester() }
 
-    // Keep MainActivity's Floating Pill Top Bar in sync so it hides cleanly during active search
     LaunchedEffect(searchActive) {
-        searchExpandedState?.value = searchActive
         if (!searchActive) {
             keyboardController?.hide()
             runCatching { focusManager.clearFocus() }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            searchExpandedState?.value = false
         }
     }
 
@@ -294,13 +285,7 @@ fun SearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (pillTopBar) {
-                        Modifier.padding(top = playerAwarePadding.calculateTopPadding())
-                    } else {
-                        Modifier.statusBarsPadding()
-                    }
-                ),
+                .statusBarsPadding(),
         ) {
             // Expressive Search Capsule + Connected Voice Search Pill
             Row(
@@ -475,15 +460,19 @@ fun SearchScreen(
             }
         }
 
-        // Expanded Full-Screen M3E Search View (cursor-safe TextFieldValue + smooth spatial motion)
+        // Expanded Full-Screen M3E Search View (top-anchored spatial open + deferred IME focus)
         AnimatedVisibility(
             visible = searchActive,
             enter = if (reducedMotion) {
                 fadeIn()
             } else {
-                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                    slideInVertically(
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    ) { -it / 24 } +
                     scaleIn(
-                        initialScale = 0.97f,
+                        initialScale = 0.94f,
+                        transformOrigin = TransformOrigin(0.5f, 0f),
                         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                     )
             },
@@ -491,16 +480,24 @@ fun SearchScreen(
                 fadeOut()
             } else {
                 fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                    slideOutVertically(
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    ) { -it / 24 } +
                     scaleOut(
-                        targetScale = 0.97f,
+                        targetScale = 0.95f,
+                        transformOrigin = TransformOrigin(0.5f, 0f),
                         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                     )
             },
             modifier = Modifier.fillMaxSize(),
         ) {
-            LaunchedEffect(isPlayerExpanded) {
-                if (!isPlayerExpanded) {
-                    kotlinx.coroutines.yield()
+            LaunchedEffect(searchActive, isPlayerExpanded) {
+                if (searchActive && !isPlayerExpanded) {
+                    if (!reducedMotion) {
+                        delay(120L)
+                    } else {
+                        kotlinx.coroutines.yield()
+                    }
                     runCatching { focusRequester.requestFocus() }
                     keyboardController?.show()
                 }
@@ -527,7 +524,7 @@ fun SearchScreen(
                         color = searchBarColor,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                             .height(56.dp),
                     ) {
                         Row(

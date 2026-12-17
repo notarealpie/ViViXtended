@@ -1512,8 +1512,8 @@ fun RecentSearchGridItem(
 ) {
     Column(
         modifier = modifier
-            .padding(4.dp)
-            .width(96.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .width(GridThumbnailHeight)
     ) {
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
@@ -1538,7 +1538,7 @@ fun RecentSearchGridItem(
 
         Text(
             text = event.song.song.title,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
