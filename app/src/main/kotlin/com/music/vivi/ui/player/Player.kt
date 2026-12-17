@@ -176,6 +176,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -355,11 +356,13 @@ import com.music.vivi.ui.utils.nonBouncyLayoutSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.constants.AudioVideoAutoMatchKey
 import com.music.vivi.constants.AudioVideoSwitchEnabledKey
+import com.music.vivi.constants.RedirectVideosToMusicKey
 import com.music.vivi.constants.VideoQuality
 import com.music.vivi.constants.VideoQualityMobileKey
 import com.music.vivi.constants.VideoQualityWifiKey
 import com.music.vivi.utils.AudioVideoMatchCache
 import com.music.vivi.utils.AudioVideoMatcher
+import com.music.vivi.utils.InnerTubeXPlayer
 import com.music.vivi.utils.MediaFormatMode
 import com.music.vivi.utils.ResolvedVideoStreamSet
 import com.music.vivi.utils.VideoStreamResolver
@@ -1002,19 +1005,31 @@ fun BottomSheetPlayer(
     val audioVideoScope = rememberCoroutineScope()
     val audioVideoSwitchEnabled by rememberPreference(AudioVideoSwitchEnabledKey, defaultValue = true)
     val audioVideoAutoMatch by rememberPreference(AudioVideoAutoMatchKey, defaultValue = true)
+    val redirectVideosToMusic by rememberPreference(RedirectVideosToMusicKey, defaultValue = false)
     val videoQualityWifi by rememberEnumPreference(VideoQualityWifiKey, defaultValue = VideoQuality.AUTO)
     val videoQualityMobile by rememberEnumPreference(VideoQualityMobileKey, defaultValue = VideoQuality.Q_480P)
 
+    val isAudioVideoFeatureEnabled = useNewPlayerDesign && audioVideoSwitchEnabled
     var currentFormatMode by rememberSaveable(
+        mediaMetadata?.id,
         stateSaver = androidx.compose.runtime.saveable.Saver(
             save = { it.name },
             restore = { MediaFormatMode.valueOf(it) },
         ),
-    ) { mutableStateOf(MediaFormatMode.SONG) }
+    ) {
+        val meta = mediaMetadata
+        val initial = when {
+            !isAudioVideoFeatureEnabled || meta == null -> MediaFormatMode.SONG
+            pendingVideoRedirectId == meta.id -> MediaFormatMode.SONG
+            else -> AudioVideoMatchCache.getKnownModeSync(meta.id)
+                ?: if (meta.isVideoSong && !redirectVideosToMusic) MediaFormatMode.VIDEO else MediaFormatMode.SONG
+        }
+        mutableStateOf(initial)
+    }
     var matchingTargetMode by remember { mutableStateOf<MediaFormatMode?>(null) }
     var manualPickerTargetMode by remember { mutableStateOf<MediaFormatMode?>(null) }
-    var resolvedVideoStreamSet by remember { mutableStateOf<ResolvedVideoStreamSet?>(null) }
-    var isLoadingVideoStream by remember { mutableStateOf(false) }
+    var resolvedVideoStreamSet by remember(mediaMetadata?.id) { mutableStateOf<ResolvedVideoStreamSet?>(null) }
+    var isLoadingVideoStream by remember(mediaMetadata?.id) { mutableStateOf(false) }
     var sessionQualityOverride by remember(mediaMetadata?.id) { mutableStateOf<VideoQuality?>(null) }
     var showVideoQualitySheet by remember { mutableStateOf(false) }
     var isVideoFillMode by remember { mutableStateOf(false) }
@@ -1023,13 +1038,19 @@ fun BottomSheetPlayer(
     var videoStreamRetryCount by remember(mediaMetadata?.id) { mutableIntStateOf(0) }
     var lastVideoErrorToastKey by remember { mutableStateOf<String?>(null) }
 
-    val isAudioVideoFeatureEnabled = useNewPlayerDesign && audioVideoSwitchEnabled
-    val isVideoModeActive = isAudioVideoFeatureEnabled && currentFormatMode == MediaFormatMode.VIDEO
+    val isVideoModeActive = isAudioVideoFeatureEnabled &&
+        currentFormatMode == MediaFormatMode.VIDEO &&
+        pendingVideoRedirectId != mediaMetadata?.id
     val isLandscapeOrientation = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val showFullscreenVideo = isVideoModeActive &&
         state.isExpanded &&
         mediaMetadata != null &&
         (requestedVideoFullscreen || (isLandscapeOrientation && !dismissedAutoLandscapeForTrackId))
+    val isAnyVideoSurfaceVisible = isVideoModeActive &&
+        state.isExpanded &&
+        !state.isCollapsed &&
+        !state.isDismissed &&
+        (showFullscreenVideo || (!showInlineLyrics && !isFullScreen))
 
     val isOnWifiForVideo = remember(mediaMetadata?.id, isVideoModeActive, videoStreamRetryCount, effectiveIsPlaying) {
         VideoStreamResolver.isOnWifi(context)
@@ -1051,7 +1072,7 @@ fun BottomSheetPlayer(
         }
     }
 
-    LaunchedEffect(mediaMetadata?.id, isAudioVideoFeatureEnabled, pendingVideoRedirectId) {
+    LaunchedEffect(mediaMetadata?.id, isAudioVideoFeatureEnabled, pendingVideoRedirectId, redirectVideosToMusic) {
         val meta = mediaMetadata
         if (!isAudioVideoFeatureEnabled || meta == null || pendingVideoRedirectId == meta.id) {
             currentFormatMode = MediaFormatMode.SONG
@@ -1061,16 +1082,24 @@ fun BottomSheetPlayer(
             return@LaunchedEffect
         }
         val knownMode = AudioVideoMatchCache.getKnownMode(context, meta.id)
-        currentFormatMode = knownMode ?: if (meta.isVideoSong) MediaFormatMode.VIDEO else MediaFormatMode.SONG
+        currentFormatMode = knownMode
+            ?: if (meta.isVideoSong && !redirectVideosToMusic) MediaFormatMode.VIDEO else MediaFormatMode.SONG
     }
 
-    LaunchedEffect(mediaMetadata?.id, isVideoModeActive, state.isExpanded, videoStreamRetryCount, targetVideoHeight) {
+    LaunchedEffect(
+        mediaMetadata?.id,
+        isVideoModeActive,
+        isAnyVideoSurfaceVisible,
+        pendingVideoRedirectId,
+        videoStreamRetryCount,
+        targetVideoHeight,
+    ) {
         val meta = mediaMetadata
-        if (!isVideoModeActive || !state.isExpanded || meta == null) {
-            if (!isVideoModeActive) {
+        if (!isVideoModeActive || !isAnyVideoSurfaceVisible || meta == null || pendingVideoRedirectId == meta.id) {
+            if (!isVideoModeActive || pendingVideoRedirectId == meta?.id) {
                 resolvedVideoStreamSet = null
-                isLoadingVideoStream = false
             }
+            isLoadingVideoStream = false
             return@LaunchedEffect
         }
         if (resolvedVideoStreamSet?.videoId != meta.id) {
@@ -1118,6 +1147,9 @@ fun BottomSheetPlayer(
     val handleVideoStreamError: () -> Unit = {
         val currentId = mediaMetadata?.id
         if (currentId != null && videoStreamRetryCount < 1) {
+            resolvedVideoStreamSet?.clientName?.takeIf { it.isNotBlank() }?.let { failedClient ->
+                InnerTubeXPlayer.markStreamClientFailed(currentId, failedClient)
+            }
             VideoStreamResolver.invalidate(currentId)
             videoStreamRetryCount += 1
         } else {
@@ -1319,7 +1351,7 @@ fun BottomSheetPlayer(
         rememberMusicVideoPlayerController(
             stream = activeVideoStream,
             isAudioPlaying = effectiveIsPlaying,
-            isAnySurfaceVisible = state.isExpanded && (showFullscreenVideo || (!showInlineLyrics && !isFullScreen)),
+            isAnySurfaceVisible = isAnyVideoSurfaceVisible,
             audioPositionProvider = { if (isCasting) castPosition else playerConnection.player.currentPosition },
             basePlaybackSpeedProvider = { if (isCasting) 1f else playerConnection.player.playbackParameters.speed },
             onStreamError = handleVideoStreamError,
@@ -3757,9 +3789,23 @@ fun BottomSheetPlayer(
                             .padding(bottom = bottomPadding.coerceAtLeast(0.dp)),
                     ) {
                         AnimatedVisibility(
-                            visible = isAudioVideoFeatureEnabled && !isFullScreen,
-                            enter = fadeIn(motionScheme.fastEffectsSpec()),
-                            exit = fadeOut(motionScheme.fastEffectsSpec()),
+                            visible = isAudioVideoFeatureEnabled && !isFullScreen && !showInlineLyrics,
+                            enter = if (reducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                fadeIn(motionScheme.fastEffectsSpec()) + expandVertically(
+                                    animationSpec = nonBouncyLayoutSpec(reducedMotion = false),
+                                    expandFrom = Alignment.Top,
+                                )
+                            },
+                            exit = if (reducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(
+                                    animationSpec = nonBouncyLayoutSpec(reducedMotion = false),
+                                    shrinkTowards = Alignment.Top,
+                                )
+                            },
                         ) {
                             Box(
                                 modifier = Modifier
@@ -3821,34 +3867,67 @@ fun BottomSheetPlayer(
                             val isExpandedProvider = remember(state) { { state.isExpanded } }
                             AnimatedContent(
                                 targetState = showInlineLyrics,
+                                modifier = Modifier.clipToBounds(),
                                 label = "Lyrics",
                                 transitionSpec = {
                                     if (reducedMotion) {
-                                        EnterTransition.None togetherWith ExitTransition.None
+                                        (EnterTransition.None togetherWith ExitTransition.None)
+                                            .using(SizeTransform(clip = true) { _, _ -> nonBouncyLayoutSpec(reducedMotion = true) })
                                     } else if (targetState) {
                                         (fadeIn(motionScheme.slowEffectsSpec()) +
-                                            slideInVertically(motionScheme.defaultSpatialSpec()) { it / 16 } +
-                                            scaleIn(initialScale = 0.96f, animationSpec = motionScheme.defaultSpatialSpec())
+                                            slideInVertically(animationSpec = motionScheme.slowSpatialSpec()) { (it * 0.35f).toInt() } +
+                                            scaleIn(
+                                                initialScale = 0.90f,
+                                                transformOrigin = TransformOrigin(0.5f, 1f),
+                                                animationSpec = motionScheme.slowSpatialSpec(),
+                                            )
                                         ).togetherWith(
                                             fadeOut(motionScheme.defaultEffectsSpec()) +
-                                                scaleOut(targetScale = 0.93f, animationSpec = nonBouncyLayoutSpec(reducedMotion = false))
-                                        )
+                                                slideOutVertically(animationSpec = motionScheme.defaultSpatialSpec()) { (it * 0.12f).toInt() } +
+                                                scaleOut(
+                                                    targetScale = 0.88f,
+                                                    transformOrigin = TransformOrigin(0.5f, 1f),
+                                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                                )
+                                        ).using(SizeTransform(clip = true) { _, _ -> nonBouncyLayoutSpec(reducedMotion = false) })
                                     } else {
                                         (fadeIn(motionScheme.slowEffectsSpec()) +
-                                            scaleIn(initialScale = 0.93f, animationSpec = motionScheme.defaultSpatialSpec())
+                                            slideInVertically(animationSpec = motionScheme.slowSpatialSpec()) { (it * 0.12f).toInt() } +
+                                            scaleIn(
+                                                initialScale = 0.88f,
+                                                transformOrigin = TransformOrigin(0.5f, 1f),
+                                                animationSpec = motionScheme.slowSpatialSpec(),
+                                            )
                                         ).togetherWith(
-                                            fadeOut(motionScheme.defaultEffectsSpec()) +
-                                                slideOutVertically(nonBouncyLayoutSpec(reducedMotion = false)) { it / 16 }
-                                        )
+                                            fadeOut(motionScheme.fastEffectsSpec()) +
+                                                slideOutVertically(animationSpec = motionScheme.defaultSpatialSpec()) { (it * 0.35f).toInt() } +
+                                                scaleOut(
+                                                    targetScale = 0.90f,
+                                                    transformOrigin = TransformOrigin(0.5f, 1f),
+                                                    animationSpec = motionScheme.defaultSpatialSpec(),
+                                                )
+                                        ).using(SizeTransform(clip = true) { _, _ -> nonBouncyLayoutSpec(reducedMotion = false) })
                                     }
                                 }
                             ) { showLyrics ->
                                 if (showLyrics) {
-                                    InlineLyricsView(
-                                        mediaMetadata = mediaMetadata,
-                                        showLyrics = showLyrics,
-                                        positionProvider = { sliderPosition ?: effectivePosition }
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(
+                                                if (!isFullScreen) {
+                                                    Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                                                } else {
+                                                    Modifier
+                                                }
+                                            ),
+                                    ) {
+                                        InlineLyricsView(
+                                            mediaMetadata = mediaMetadata,
+                                            showLyrics = showLyrics,
+                                            positionProvider = { sliderPosition ?: effectivePosition }
+                                        )
+                                    }
                                 } else if (isVideoModeActive && videoPlayerController != null) {
                                     Box(
                                         contentAlignment = Alignment.Center,

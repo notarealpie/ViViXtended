@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 
 class PoTokenGenerator(context: Context) {
     private val TAG = "PoTokenGenerator"
@@ -23,9 +24,26 @@ class PoTokenGenerator(context: Context) {
     private var webViewBadImpl = false // whether the system has a bad WebView implementation
 
     private val webPoTokenGenLock = Mutex()
+    @Volatile
     private var webPoTokenSessionId: String? = null
+    @Volatile
     private var webPoTokenStreamingPot: String? = null
+    @Volatile
     private var webPoTokenGenerator: PoTokenWebView? = null
+    private val cachedPlayerPots = ConcurrentHashMap<String, String>()
+
+    fun peekCachedWebClientPoToken(videoId: String, sessionId: String): PoTokenResult? {
+        if (!webViewSupported || webViewBadImpl) return null
+        val generator = webPoTokenGenerator ?: return null
+        if (generator.isExpired || generator.isDead) return null
+        if (webPoTokenSessionId != sessionId) return null
+        val streamingPot = webPoTokenStreamingPot ?: return null
+        val playerPot = cachedPlayerPots[videoId] ?: return null
+        return PoTokenResult(
+            playerRequestPoToken = streamingPot,
+            streamingDataPoToken = playerPot,
+        )
+    }
 
     suspend fun getWebClientPoToken(videoId: String, sessionId: String): PoTokenResult? {
         Timber.tag(TAG).d("WebView state: supported=$webViewSupported, badImpl=$webViewBadImpl")
@@ -74,6 +92,7 @@ class PoTokenGenerator(context: Context) {
             webPoTokenGenerator = null
             webPoTokenStreamingPot = null
             webPoTokenSessionId = null
+            cachedPlayerPots.clear()
         }
     }
 
@@ -113,6 +132,7 @@ class PoTokenGenerator(context: Context) {
                     webPoTokenGenerator = null
                     webPoTokenStreamingPot = null
                     webPoTokenSessionId = null
+                    cachedPlayerPots.clear()
 
                     val newGenerator = PoTokenWebView.getNewPoTokenGenerator(applicationContext)
 
@@ -152,6 +172,8 @@ class PoTokenGenerator(context: Context) {
         }
 
         Timber.tag(TAG).d("PO token generated successfully")
+        if (cachedPlayerPots.size >= 64) cachedPlayerPots.clear()
+        cachedPlayerPots[videoId] = playerPot
 
         return PoTokenResult(
             playerRequestPoToken = streamingPot,
