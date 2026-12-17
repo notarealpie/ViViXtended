@@ -196,14 +196,19 @@ constructor(
     val flatRemoteItems = filteredRemoteContent
         .map { sections ->
             val result = mutableListOf<FlatHistoryItem>()
-            sections?.forEach { section ->
-                result += FlatHistoryItem.RemoteHeader(section.title, section.songs.size)
+            sections?.forEachIndexed { sectionIndex, section ->
+                result += FlatHistoryItem.RemoteHeader(
+                    title = section.title,
+                    count = section.songs.size,
+                    sectionIndex = sectionIndex,
+                )
                 section.songs.forEachIndexed { index, song ->
                     result += FlatHistoryItem.RemoteSong(
                         song = song,
                         index = index,
                         sectionSize = section.songs.size,
-                        sectionTitle = section.title
+                        sectionTitle = section.title,
+                        sectionIndex = sectionIndex,
                     )
                 }
             }
@@ -501,7 +506,11 @@ sealed class FlatHistoryItem {
     ) : FlatHistoryItem()
 
     /** Section title header for remote history. */
-    data class RemoteHeader(val title: String, val count: Int) : FlatHistoryItem()
+    data class RemoteHeader(
+        val title: String,
+        val count: Int,
+        val sectionIndex: Int = 0,
+    ) : FlatHistoryItem()
 
     /** A single remote history song row. */
     data class RemoteSong(
@@ -509,6 +518,7 @@ sealed class FlatHistoryItem {
         val index: Int,
         val sectionSize: Int,
         val sectionTitle: String,
+        val sectionIndex: Int = 0,
     ) : FlatHistoryItem()
 }
 
@@ -536,5 +546,7 @@ sealed class DateAgo {
         }
 
         override fun hashCode(): Int = date.hashCode()
+
+        override fun toString(): String = "Other($date)"
     }
 }
