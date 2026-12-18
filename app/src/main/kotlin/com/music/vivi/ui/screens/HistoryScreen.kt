@@ -11,9 +11,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,6 +31,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +41,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -48,7 +52,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -61,6 +64,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -91,17 +95,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
@@ -112,7 +118,9 @@ import androidx.compose.ui.util.fastForEachReversed
 import androidx.compose.ui.util.lerp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.media3.common.MediaItem
 import androidx.navigation.NavController
+import com.music.innertube.models.SongItem
 import com.music.innertube.utils.parseCookieString
 import com.music.vivi.LocalPlayerAwareWindowInsets
 import com.music.vivi.LocalPlayerConnection
@@ -135,7 +143,9 @@ import com.music.vivi.ui.component.YouTubeListItem
 import com.music.vivi.ui.menu.SelectionMediaMetadataMenu
 import com.music.vivi.ui.menu.SongMenu
 import com.music.vivi.ui.menu.YouTubeSongMenu
+import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.ui.utils.backToMain
+import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.utils.listItemShape
 import com.music.vivi.utils.rememberPreference
 import com.music.vivi.viewmodels.DateAgo
@@ -143,6 +153,13 @@ import com.music.vivi.viewmodels.FlatHistoryItem
 import com.music.vivi.viewmodels.ForceSyncState
 import com.music.vivi.viewmodels.HistoryViewModel
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.yield
+
+private val HistoryMaxContentWidth = 720.dp
+private val HistoryItemCornerRadius = 20.dp
+private val HistoryFabBottomClearance = 88.dp
+
+private enum class HistoryBarMode { TITLE, SEARCH, SELECTION }
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -157,16 +174,32 @@ fun HistoryScreen(
     val context = LocalContext.current
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val reducedMotion = rememberReducedMotion()
+    val isPureBlack = LocalPureBlack.current
     val playerConnection = LocalPlayerConnection.current ?: return
+
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val historySource by viewModel.historySource.collectAsState()
+    val flatLocalItems by viewModel.flatLocalItems.collectAsState()
+    val flatRemoteItems by viewModel.flatRemoteItems.collectAsState()
+    val allEvents by viewModel.filteredFlatEvents.collectAsState()
+    val isRefreshingRemote by viewModel.isRefreshingRemote.collectAsState()
+    val pendingOfflineCount by viewModel.pendingOfflineCount.collectAsState()
+    val forceSyncState by viewModel.forceSyncState.collectAsState()
+
+    val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
+    val isLoggedIn = remember(innerTubeCookie) {
+        "SAPISID" in parseCookieString(innerTubeCookie)
+    }
 
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
     val selection = rememberSaveable(
         saver = listSaver<MutableList<Long>, Long>(
             save = { it.toList() },
             restore = { it.toMutableStateList() },
-        )
+        ),
     ) { mutableStateListOf() }
     val onExitSelectionMode = {
         inSelectMode = false
@@ -178,60 +211,86 @@ fun HistoryScreen(
         mutableStateOf(TextFieldValue())
     }
     val focusRequester = remember { FocusRequester() }
+
     LaunchedEffect(isSearching, inSelectMode) {
         if (isSearching && !inSelectMode) {
-            kotlinx.coroutines.yield()
+            yield()
             runCatching { focusRequester.requestFocus() }
         }
     }
-    if (isSearching) {
-        BackHandler {
-            isSearching = false
-            query = TextFieldValue()
-        }
-    } else if (inSelectMode) {
-        BackHandler(onBack = onExitSelectionMode)
-    }
-
-    val historySource by viewModel.historySource.collectAsState()
-    val flatLocalItems by viewModel.flatLocalItems.collectAsState()
-    val flatRemoteItems by viewModel.flatRemoteItems.collectAsState()
-    val allEvents by viewModel.filteredFlatEvents.collectAsState()
-    val isRefreshingRemote by viewModel.isRefreshingRemote.collectAsState()
-    val pendingOfflineCount by viewModel.pendingOfflineCount.collectAsState()
-    val forceSyncState by viewModel.forceSyncState.collectAsState()
-
     LaunchedEffect(query.text) {
         viewModel.searchQuery.value = query.text
     }
-
-    val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
-    val isLoggedIn = remember(innerTubeCookie) {
-        "SAPISID" in parseCookieString(innerTubeCookie)
-    }
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    fun dateAgoToString(dateAgo: DateAgo): String = when (dateAgo) {
-        DateAgo.Today -> context.getString(R.string.today)
-        DateAgo.Yesterday -> context.getString(R.string.yesterday)
-        DateAgo.ThisWeek -> context.getString(R.string.this_week)
-        DateAgo.LastWeek -> context.getString(R.string.last_week)
-        is DateAgo.Other -> dateAgo.date.format(DateTimeFormatter.ofPattern("yyyy/MM"))
-    }
-
     LaunchedEffect(allEvents) {
         selection.fastForEachReversed { eventId ->
-            if (allEvents.find { it.event.id == eventId } == null) {
+            if (allEvents.none { it.event.id == eventId }) {
                 selection.remove(eventId)
             }
         }
     }
-
     LaunchedEffect(playerConnection) {
         viewModel.bindPlayerConnection(playerConnection)
     }
 
+    // Selection takes priority over search so Back exits selection before dismissing search.
+    if (inSelectMode) {
+        BackHandler(onBack = onExitSelectionMode)
+    } else if (isSearching) {
+        BackHandler {
+            isSearching = false
+            query = TextFieldValue()
+        }
+    }
+
+    val barMode = when {
+        inSelectMode -> HistoryBarMode.SELECTION
+        isSearching -> HistoryBarMode.SEARCH
+        else -> HistoryBarMode.TITLE
+    }
+
     val lazyListState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    val surfaceColor = if (isPureBlack) Color.Black else MaterialTheme.colorScheme.surface
+    val scrolledBarColor = if (isPureBlack) {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val topAppBarColors = TopAppBarDefaults.topAppBarColors(
+        containerColor = surfaceColor,
+        scrolledContainerColor = scrolledBarColor,
+        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    val remoteSongItems = remember(flatRemoteItems) {
+        flatRemoteItems.filterIsInstance<FlatHistoryItem.RemoteSong>()
+    }
+    val localSectionMedia = remember(flatLocalItems) {
+        flatLocalItems
+            .filterIsInstance<FlatHistoryItem.LocalSong>()
+            .groupBy { it.dateAgo }
+            .mapValues { (_, rows) -> rows.map { it.event.song.toMediaItem() } }
+    }
+    val remoteSectionMedia = remember(remoteSongItems) {
+        remoteSongItems
+            .groupBy { it.sectionIndex }
+            .mapValues { (_, rows) -> rows.map { it.song.toMediaItem() } }
+    }
+
+    val activeSongCount = if (historySource == HistorySource.REMOTE) {
+        if (isLoggedIn) remoteSongItems.size else 0
+    } else {
+        allEvents.size
+    }
+    val headerSubtitle = buildHeaderSubtitle(
+        historySource = historySource,
+        isLoggedIn = isLoggedIn,
+        songCount = activeSongCount,
+        pendingOfflineCount = pendingOfflineCount,
+    )
 
     val switchSource: (HistorySource) -> Unit = { target ->
         viewModel.historySource.value = target
@@ -240,71 +299,288 @@ fun HistoryScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        HistoryPullRefreshContainer(
-            pullRefreshEnabled = historySource == HistorySource.REMOTE && isLoggedIn,
-            isRefreshing = isRefreshingRemote,
-            onRefresh = viewModel::fetchRemoteHistory,
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
-                .clipToBounds(),
-        ) {
-            HistoryFeedContent(
-                lazyListState = lazyListState,
-                historySource = historySource,
-                isLoggedIn = isLoggedIn,
-                isRefreshingRemote = isRefreshingRemote,
-                queryText = query.text,
-                pendingOfflineCount = pendingOfflineCount,
-                forceSyncState = forceSyncState,
-                flatLocalItems = flatLocalItems,
-                flatRemoteItems = flatRemoteItems,
-                inSelectMode = inSelectMode,
-                selection = selection,
-                mediaMetadataId = mediaMetadata?.id,
-                isPlaying = isPlaying,
-                dateAgoToString = ::dateAgoToString,
-                onSelectSource = switchSource,
-                onForceSync = viewModel::forceSyncMissingHistory,
-                onCheckedChange = { eventId, checked ->
-                    if (checked) {
+    val dateAgoFormatter = remember { DateTimeFormatter.ofPattern("yyyy/MM") }
+    fun dateAgoToString(dateAgo: DateAgo): String = when (dateAgo) {
+        DateAgo.Today -> context.getString(R.string.today)
+        DateAgo.Yesterday -> context.getString(R.string.yesterday)
+        DateAgo.ThisWeek -> context.getString(R.string.this_week)
+        DateAgo.LastWeek -> context.getString(R.string.last_week)
+        is DateAgo.Other -> dateAgo.date.format(dateAgoFormatter)
+    }
+
+    val showSyncBanner = when {
+        forceSyncState is ForceSyncState.Syncing -> true
+        forceSyncState is ForceSyncState.Completed -> true
+        forceSyncState is ForceSyncState.Failed -> true
+        forceSyncState is ForceSyncState.PausedInPrivacy -> true
+        isLoggedIn && pendingOfflineCount > 0 -> true
+        else -> false
+    }
+
+    val rootNestedScroll = if (barMode == HistoryBarMode.TITLE) {
+        Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(surfaceColor)
+            .then(rootNestedScroll),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            val modeEffects = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = barMode,
+                transitionSpec = {
+                    fadeIn(animationSpec = modeEffects) togetherWith fadeOut(animationSpec = modeEffects)
+                },
+                label = "history_top_bar",
+            ) { mode ->
+                when (mode) {
+                    HistoryBarMode.TITLE -> {
+                        MediumFlexibleTopAppBar(
+                            title = {
+                                Text(
+                                    text = stringResource(R.string.history),
+                                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            subtitle = {
+                                Text(
+                                    text = headerSubtitle,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = if (isLoggedIn && pendingOfflineCount > 0) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            navigationIcon = {
+                                LongClickableIconButton(
+                                    onClick = { navController.navigateUp() },
+                                    onLongClick = { navController.backToMain() },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.arrow_back),
+                                        contentDescription = stringResource(R.string.close),
+                                    )
+                                }
+                            },
+                            actions = {
+                                HistoryTitleActions(
+                                    isLoggedIn = isLoggedIn,
+                                    forceSyncState = forceSyncState,
+                                    pendingOfflineCount = pendingOfflineCount,
+                                    onForceSync = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.forceSyncMissingHistory()
+                                    },
+                                    onOpenSearch = { isSearching = true },
+                                )
+                            },
+                            windowInsets = TopAppBarDefaults.windowInsets,
+                            colors = topAppBarColors,
+                            scrollBehavior = scrollBehavior,
+                        )
+                    }
+
+                    HistoryBarMode.SEARCH -> {
+                        TopAppBar(
+                            title = {
+                                HistorySearchPill(
+                                    query = query,
+                                    onQueryChange = { query = it },
+                                    onClear = { query = TextFieldValue() },
+                                    onSearchIme = { keyboardController?.hide() },
+                                    focusRequester = focusRequester,
+                                )
+                            },
+                            navigationIcon = {
+                                IconButton(
+                                    onClick = {
+                                        isSearching = false
+                                        query = TextFieldValue()
+                                    },
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.arrow_back),
+                                        contentDescription = stringResource(R.string.close),
+                                    )
+                                }
+                            },
+                            windowInsets = TopAppBarDefaults.windowInsets,
+                            colors = topAppBarColors.copy(containerColor = scrolledBarColor),
+                        )
+                    }
+
+                    HistoryBarMode.SELECTION -> {
+                        val allSelected = allEvents.isNotEmpty() && selection.size == allEvents.size
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.n_selected,
+                                        selection.size,
+                                        selection.size,
+                                    ),
+                                    style = MaterialTheme.typography.titleLargeEmphasized.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            navigationIcon = {
+                                IconButton(
+                                    onClick = onExitSelectionMode,
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.close),
+                                        contentDescription = stringResource(R.string.close),
+                                    )
+                                }
+                            },
+                            actions = {
+                                IconButton(
+                                    onClick = {
+                                        if (allSelected) {
+                                            selection.clear()
+                                        } else {
+                                            selection.clear()
+                                            selection.addAll(allEvents.map { it.event.id })
+                                        }
+                                    },
+                                    shapes = IconButtonDefaults.shapes(),
+                                    colors = IconButtonDefaults.iconButtonColors(
+                                        contentColor = if (allSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    ),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.select_all),
+                                        contentDescription = stringResource(R.string.spotify_select_all),
+                                    )
+                                }
+                                IconButton(
+                                    enabled = selection.isNotEmpty(),
+                                    shapes = IconButtonDefaults.shapes(),
+                                    onClick = {
+                                        val selectedIdSet = selection.toHashSet()
+                                        val metadataList = allEvents
+                                            .filter { it.event.id in selectedIdSet }
+                                            .map { it.song.toMediaItem().metadata }
+                                        menuState.show {
+                                            SelectionMediaMetadataMenu(
+                                                songSelection = metadataList,
+                                                onDismiss = menuState::dismiss,
+                                                clearAction = onExitSelectionMode,
+                                                currentItems = emptyList(),
+                                            )
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.more_vert),
+                                        contentDescription = stringResource(R.string.more_options),
+                                    )
+                                }
+                            },
+                            windowInsets = TopAppBarDefaults.windowInsets,
+                            colors = topAppBarColors.copy(containerColor = scrolledBarColor),
+                        )
+                    }
+                }
+            }
+
+            HistoryPullRefreshContainer(
+                pullRefreshEnabled = historySource == HistorySource.REMOTE && isLoggedIn,
+                isRefreshing = isRefreshingRemote,
+                onRefresh = viewModel::fetchRemoteHistory,
+                reducedMotion = reducedMotion,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds(),
+            ) {
+                HistoryFeedContent(
+                    lazyListState = lazyListState,
+                    historySource = historySource,
+                    isLoggedIn = isLoggedIn,
+                    isRefreshingRemote = isRefreshingRemote,
+                    queryText = query.text,
+                    showSyncBanner = showSyncBanner,
+                    pendingOfflineCount = pendingOfflineCount,
+                    forceSyncState = forceSyncState,
+                    flatLocalItems = flatLocalItems,
+                    flatRemoteItems = flatRemoteItems,
+                    localSectionMedia = localSectionMedia,
+                    remoteSectionMedia = remoteSectionMedia,
+                    inSelectMode = inSelectMode,
+                    selection = selection,
+                    mediaMetadataId = mediaMetadata?.id,
+                    isPlaying = isPlaying,
+                    isPureBlack = isPureBlack,
+                    reducedMotion = reducedMotion,
+                    dateAgoToString = ::dateAgoToString,
+                    onSelectSource = switchSource,
+                    onForceSync = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.forceSyncMissingHistory()
+                    },
+                    onDismissSyncStatus = viewModel::dismissForceSyncStatus,
+                    onCheckedChange = { eventId, checked ->
+                        if (checked) {
+                            if (eventId !in selection) selection.add(eventId)
+                        } else {
+                            selection.remove(eventId)
+                        }
+                    },
+                    onEnterSelectMode = { eventId ->
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        inSelectMode = true
                         if (eventId !in selection) selection.add(eventId)
-                    } else {
-                        selection.remove(eventId)
-                    }
-                },
-                onEnterSelectMode = { eventId ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    inSelectMode = true
-                    if (eventId !in selection) selection.add(eventId)
-                },
-                onShowLocalSongMenu = { event ->
-                    menuState.show {
-                        SongMenu(
-                            originalSong = event.song,
-                            event = event.event,
-                            navController = navController,
-                            onDismiss = menuState::dismiss,
-                        )
-                    }
-                },
-                onShowRemoteSongMenu = { song ->
-                    menuState.show {
-                        YouTubeSongMenu(
-                            song = song,
-                            navController = navController,
-                            onDismiss = menuState::dismiss,
-                            onHistoryRemoved = viewModel::fetchRemoteHistory,
-                        )
-                    }
-                },
-                playerConnection = playerConnection,
-            )
+                    },
+                    onShowLocalSongMenu = { event ->
+                        menuState.show {
+                            SongMenu(
+                                originalSong = event.song,
+                                event = event.event,
+                                navController = navController,
+                                onDismiss = menuState::dismiss,
+                            )
+                        }
+                    },
+                    onShowRemoteSongMenu = { song ->
+                        menuState.show {
+                            YouTubeSongMenu(
+                                song = song,
+                                navController = navController,
+                                onDismiss = menuState::dismiss,
+                                onHistoryRemoved = viewModel::fetchRemoteHistory,
+                            )
+                        }
+                    },
+                    playerConnection = playerConnection,
+                )
+            }
         }
 
         val fabVisible = if (historySource == HistorySource.REMOTE) {
-            isLoggedIn && flatRemoteItems.any { it is FlatHistoryItem.RemoteSong }
+            isLoggedIn && remoteSongItems.isNotEmpty()
         } else {
             allEvents.isNotEmpty()
         }
@@ -313,220 +589,112 @@ fun HistoryScreen(
             lazyListState = lazyListState,
             icon = R.drawable.shuffle,
             onClick = {
-                if (historySource == HistorySource.REMOTE) {
-                    val songs = flatRemoteItems.filterIsInstance<FlatHistoryItem.RemoteSong>()
-                    if (songs.isNotEmpty()) {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = context.getString(R.string.history),
-                                items = songs.map { it.song.toMediaItem() }.shuffled(),
-                            )
-                        )
-                    }
+                val itemsToShuffle = if (historySource == HistorySource.REMOTE) {
+                    remoteSongItems.map { it.song.toMediaItem() }
                 } else {
+                    allEvents.map { it.song.toMediaItem() }
+                }
+                if (itemsToShuffle.isNotEmpty()) {
                     playerConnection.playQueue(
                         ListQueue(
                             title = context.getString(R.string.history),
-                            items = allEvents.map { it.song.toMediaItem() }.shuffled(),
-                        )
+                            items = itemsToShuffle.shuffled(),
+                        ),
                     )
                 }
             },
-        )
-
-        TopAppBar(
-            title = {
-                val topBarFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                AnimatedContent(
-                    targetState = when {
-                        inSelectMode -> HistoryBarMode.SELECTION
-                        isSearching -> HistoryBarMode.SEARCH
-                        else -> HistoryBarMode.TITLE
-                    },
-                    transitionSpec = {
-                        fadeIn(animationSpec = topBarFadeSpec) togetherWith
-                            fadeOut(animationSpec = topBarFadeSpec)
-                    },
-                    label = "history_topbar_mode",
-                ) { mode ->
-                    when (mode) {
-                        HistoryBarMode.SELECTION -> {
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.n_selected,
-                                    selection.size,
-                                    selection.size,
-                                ),
-                                style = MaterialTheme.typography.titleLargeEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        HistoryBarMode.SEARCH -> {
-                            HistorySearchPill(
-                                query = query,
-                                onQueryChange = { query = it },
-                                onClear = { query = TextFieldValue() },
-                                onSearchIme = { keyboardController?.hide() },
-                                focusRequester = focusRequester,
-                            )
-                        }
-                        HistoryBarMode.TITLE -> {
-                            Text(
-                                text = stringResource(R.string.history),
-                                style = MaterialTheme.typography.titleLargeEmphasized,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            },
-            navigationIcon = {
-                if (inSelectMode) {
-                    IconButton(onClick = onExitSelectionMode) {
-                        Icon(
-                            painter = painterResource(R.drawable.close),
-                            contentDescription = null,
-                        )
-                    }
-                } else {
-                    LongClickableIconButton(
-                        onClick = {
-                            if (isSearching) {
-                                isSearching = false
-                                query = TextFieldValue()
-                            } else {
-                                navController.navigateUp()
-                            }
-                        },
-                        onLongClick = {
-                            if (!isSearching) {
-                                navController.backToMain()
-                            }
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                }
-            },
-            actions = {
-                if (inSelectMode) {
-                    Checkbox(
-                        checked = selection.size == allEvents.size && selection.isNotEmpty(),
-                        onCheckedChange = {
-                            if (selection.size == allEvents.size) {
-                                selection.clear()
-                            } else {
-                                selection.clear()
-                                selection.addAll(allEvents.map { it.event.id })
-                            }
-                        },
-                    )
-                    IconButton(
-                        enabled = selection.isNotEmpty(),
-                        onClick = {
-                            menuState.show {
-                                SelectionMediaMetadataMenu(
-                                    songSelection = selection.mapNotNull { eventId ->
-                                        allEvents.find { it.event.id == eventId }?.song?.toMediaItem()?.metadata
-                                    },
-                                    onDismiss = menuState::dismiss,
-                                    clearAction = onExitSelectionMode,
-                                    currentItems = emptyList(),
-                                )
-                            }
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.more_vert),
-                            contentDescription = null,
-                        )
-                    }
-                } else {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) {
-                        if (!isSearching && isLoggedIn) {
-                            val activeOrQueued =
-                                forceSyncState is ForceSyncState.Syncing || pendingOfflineCount > 0
-                            FilledTonalIconButton(
-                                enabled = forceSyncState !is ForceSyncState.Syncing,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    viewModel.forceSyncMissingHistory()
-                                },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = if (activeOrQueued) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    contentColor = if (activeOrQueued) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                ),
-                            ) {
-                                if (forceSyncState is ForceSyncState.Syncing) {
-                                    LoadingIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                } else {
-                                    Icon(
-                                        painter = painterResource(R.drawable.cloud_sync),
-                                        contentDescription = stringResource(R.string.history_force_sync),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        }
-                        FilledTonalIconButton(
-                            onClick = {
-                                if (isSearching) {
-                                    isSearching = false
-                                    query = TextFieldValue()
-                                } else {
-                                    isSearching = true
-                                }
-                            },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = if (isSearching) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                contentColor = if (isSearching) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            ),
-                        ) {
-                            Icon(
-                                painter = painterResource(if (isSearching) R.drawable.close else R.drawable.search),
-                                contentDescription = stringResource(R.string.history_search_hint),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
         )
     }
 }
 
-private enum class HistoryBarMode { TITLE, SEARCH, SELECTION }
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun buildHeaderSubtitle(
+    historySource: HistorySource,
+    isLoggedIn: Boolean,
+    songCount: Int,
+    pendingOfflineCount: Int,
+): String {
+    val base = when {
+        historySource == HistorySource.REMOTE && !isLoggedIn -> stringResource(R.string.history_youtube_music)
+        songCount > 0 -> pluralStringResource(R.plurals.n_song, songCount, songCount)
+        historySource == HistorySource.REMOTE -> stringResource(R.string.history_youtube_music)
+        else -> stringResource(R.string.local_history)
+    }
+    return if (isLoggedIn && pendingOfflineCount > 0) {
+        "$base · ${stringResource(R.string.history_sync_queued_offline, pendingOfflineCount)}"
+    } else {
+        base
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HistoryTitleActions(
+    isLoggedIn: Boolean,
+    forceSyncState: ForceSyncState,
+    pendingOfflineCount: Int,
+    onForceSync: () -> Unit,
+    onOpenSearch: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(end = 8.dp),
+    ) {
+        if (isLoggedIn) {
+            val isSyncing = forceSyncState is ForceSyncState.Syncing
+            val highlightSync = isSyncing || pendingOfflineCount > 0
+            FilledTonalIconButton(
+                enabled = !isSyncing,
+                onClick = onForceSync,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = if (highlightSync) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    contentColor = if (highlightSync) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            ) {
+                if (isSyncing) {
+                    LoadingIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.cloud_sync),
+                        contentDescription = stringResource(R.string.history_force_sync),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        FilledTonalIconButton(
+            onClick = onOpenSearch,
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.search),
+                contentDescription = stringResource(R.string.search),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -534,42 +702,45 @@ private fun HistoryPullRefreshContainer(
     pullRefreshEnabled: Boolean,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
+    reducedMotion: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    if (!pullRefreshEnabled) {
-        Box(modifier = modifier, content = content)
-        return
-    }
     val pullRefreshState = rememberPullToRefreshState()
-    val pullDensity = LocalDensity.current
-    val indicatorHeightPx = with(pullDensity) { 56.dp.toPx() }
-    val topInsetPx = with(pullDensity) { 16.dp.toPx() }
-    val animatedPullFraction by animateFloatAsState(
-        targetValue = if (isRefreshing) 1f else pullRefreshState.distanceFraction.coerceIn(0f, 1f),
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+    val density = LocalDensity.current
+    val indicatorHeightPx = with(density) { 56.dp.toPx() }
+    val topInsetPx = with(density) { 16.dp.toPx() }
+    val rawFraction = if (isRefreshing) 1f else pullRefreshState.distanceFraction.coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = rawFraction,
+        animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "history_pull_fraction",
     )
+
     PullToRefreshBox(
         state = pullRefreshState,
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
+        enabled = pullRefreshEnabled,
         modifier = modifier,
         indicator = {
-            if (animatedPullFraction > 0.001f) {
-                val yOffset = lerp(-indicatorHeightPx, topInsetPx, animatedPullFraction)
+            if (pullRefreshEnabled && animatedFraction > 0.001f) {
+                val yOffset = lerp(-indicatorHeightPx, topInsetPx, animatedFraction)
+                val indicatorModifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, yOffset.toInt()) }
                 if (isRefreshing) {
                     ContainedLoadingIndicator(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset { IntOffset(0, yOffset.toInt()) },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = indicatorModifier,
                     )
                 } else {
                     ContainedLoadingIndicator(
-                        progress = { pullRefreshState.distanceFraction.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset { IntOffset(0, yOffset.toInt()) },
+                        progress = { animatedFraction },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = indicatorModifier,
                     )
                 }
             }
@@ -586,50 +757,81 @@ private fun HistoryFeedContent(
     isLoggedIn: Boolean,
     isRefreshingRemote: Boolean,
     queryText: String,
+    showSyncBanner: Boolean,
     pendingOfflineCount: Int,
     forceSyncState: ForceSyncState,
     flatLocalItems: List<FlatHistoryItem>,
     flatRemoteItems: List<FlatHistoryItem>,
+    localSectionMedia: Map<DateAgo, List<MediaItem>>,
+    remoteSectionMedia: Map<Int, List<MediaItem>>,
     inSelectMode: Boolean,
     selection: List<Long>,
     mediaMetadataId: String?,
     isPlaying: Boolean,
+    isPureBlack: Boolean,
+    reducedMotion: Boolean,
     dateAgoToString: (DateAgo) -> String,
     onSelectSource: (HistorySource) -> Unit,
     onForceSync: () -> Unit,
+    onDismissSyncStatus: () -> Unit,
     onCheckedChange: (Long, Boolean) -> Unit,
     onEnterSelectMode: (Long) -> Unit,
     onShowLocalSongMenu: (EventWithSong) -> Unit,
-    onShowRemoteSongMenu: (com.music.innertube.models.SongItem) -> Unit,
+    onShowRemoteSongMenu: (SongItem) -> Unit,
     playerConnection: PlayerConnection,
 ) {
+    val layoutDirection = LocalLayoutDirection.current
+    val basePadding = LocalPlayerAwareWindowInsets.current
+        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+        .asPaddingValues()
+
     LazyColumn(
         state = lazyListState,
         horizontalAlignment = Alignment.CenterHorizontally,
-        contentPadding = LocalPlayerAwareWindowInsets.current
-            .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-            .asPaddingValues(),
+        contentPadding = PaddingValues(
+            start = basePadding.calculateStartPadding(layoutDirection),
+            end = basePadding.calculateEndPadding(layoutDirection),
+            top = 4.dp,
+            bottom = basePadding.calculateBottomPadding() + HistoryFabBottomClearance,
+        ),
         modifier = Modifier.fillMaxSize(),
     ) {
         if (!inSelectMode) {
-            item(key = "history_expressive_controls", contentType = "controls") {
+            item(key = "history_controls", contentType = "controls") {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
-                        .widthIn(max = 720.dp)
+                        .widthIn(max = HistoryMaxContentWidth)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     HistorySourceSwitcher(
                         selectedSource = historySource,
                         onSourceSelected = onSelectSource,
+                        reducedMotion = reducedMotion,
                     )
-                    HistorySyncCard(
-                        isLoggedIn = isLoggedIn,
-                        pendingOfflineCount = pendingOfflineCount,
-                        forceSyncState = forceSyncState,
-                        onForceSync = onForceSync,
-                    )
+                    AnimatedVisibility(
+                        visible = showSyncBanner,
+                        enter = expandVertically(
+                            animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
+                        ) + fadeIn(
+                            animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+                        ),
+                        exit = shrinkVertically(
+                            animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
+                        ) + fadeOut(
+                            animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+                        ),
+                    ) {
+                        HistorySyncStatusBanner(
+                            pendingOfflineCount = pendingOfflineCount,
+                            forceSyncState = forceSyncState,
+                            isPureBlack = isPureBlack,
+                            reducedMotion = reducedMotion,
+                            onForceSync = onForceSync,
+                            onDismiss = onDismissSyncStatus,
+                        )
+                    }
                 }
             }
         }
@@ -640,27 +842,33 @@ private fun HistoryFeedContent(
                     item(key = "remote_signed_out", contentType = "empty") {
                         HistoryEmptyStateCard(
                             iconRes = R.drawable.person,
-                            badgeShape = MaterialShapes.Cookie7Sided.toShape(),
+                            badgeShape = MaterialShapes.Arch.toShape(),
                             title = stringResource(R.string.history_youtube_music),
                             description = stringResource(R.string.history_signed_out_desc),
+                            isPureBlack = isPureBlack,
                             actionLabel = stringResource(R.string.local_history),
                             actionIconRes = R.drawable.phone_android,
                             onAction = { onSelectSource(HistorySource.LOCAL) },
                         )
                     }
                 }
+
                 isRefreshingRemote && flatRemoteItems.isEmpty() -> {
                     item(key = "remote_loading", contentType = "loading") {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 56.dp),
+                                .padding(vertical = 64.dp),
                         ) {
-                            ContainedLoadingIndicator()
+                            ContainedLoadingIndicator(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
                         }
                     }
                 }
+
                 flatRemoteItems.isEmpty() -> {
                     item(key = "remote_empty", contentType = "empty") {
                         val isFilteredEmpty = queryText.isNotEmpty()
@@ -672,15 +880,17 @@ private fun HistoryFeedContent(
                                 MaterialShapes.Cookie7Sided.toShape()
                             },
                             title = stringResource(
-                                if (isFilteredEmpty) R.string.no_results_found else R.string.history_empty_remote_title
+                                if (isFilteredEmpty) R.string.no_results_found else R.string.history_empty_remote_title,
                             ),
                             description = if (isFilteredEmpty) "" else stringResource(R.string.history_empty_remote_desc),
+                            isPureBlack = isPureBlack,
                             actionLabel = if (!isFilteredEmpty) stringResource(R.string.history_force_sync) else null,
                             actionIconRes = R.drawable.cloud_sync,
                             onAction = onForceSync,
                         )
                     }
                 }
+
                 else -> {
                     items(
                         items = flatRemoteItems,
@@ -701,62 +911,51 @@ private fun HistoryFeedContent(
                     ) { item ->
                         when (item) {
                             is FlatHistoryItem.RemoteHeader -> {
-                                val sectionMediaItems = remember(flatRemoteItems, item.sectionIndex) {
-                                    flatRemoteItems
-                                        .filterIsInstance<FlatHistoryItem.RemoteSong>()
-                                        .filter { it.sectionIndex == item.sectionIndex }
-                                        .map { it.song.toMediaItem() }
-                                }
+                                val sectionMediaItems = remoteSectionMedia[item.sectionIndex].orEmpty()
                                 NavigationTitle(
                                     title = item.title,
                                     label = pluralStringResource(R.plurals.n_song, item.count, item.count),
-                                    onPlayAllClick = if (sectionMediaItems.isNotEmpty()) {
+                                    onPlayAllClick = sectionMediaItems.takeIf { it.isNotEmpty() }?.let { items ->
                                         {
                                             playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = item.title,
-                                                    items = sectionMediaItems,
-                                                )
+                                                ListQueue(title = item.title, items = items),
                                             )
                                         }
-                                    } else {
-                                        null
                                     },
-                                    onShuffleClick = if (sectionMediaItems.size > 1) {
+                                    onShuffleClick = sectionMediaItems.takeIf { it.size > 1 }?.let { items ->
                                         {
                                             playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = item.title,
-                                                    items = sectionMediaItems.shuffled(),
-                                                )
+                                                ListQueue(title = item.title, items = items.shuffled()),
                                             )
                                         }
-                                    } else {
-                                        null
                                     },
                                     modifier = Modifier
-                                        .widthIn(max = 720.dp)
+                                        .widthIn(max = HistoryMaxContentWidth)
                                         .fillMaxWidth()
                                         .animateItem(),
                                 )
                             }
+
                             is FlatHistoryItem.RemoteSong -> {
                                 val song = item.song
                                 YouTubeListItem(
                                     item = song,
                                     isActive = song.id == mediaMetadataId,
                                     isPlaying = isPlaying,
-                                    shape = listItemShape(item.index, item.sectionSize),
+                                    shape = listItemShape(item.index, item.sectionSize, HistoryItemCornerRadius),
                                     trailingContent = {
-                                        IconButton(onClick = { onShowRemoteSongMenu(song) }) {
+                                        IconButton(
+                                            onClick = { onShowRemoteSongMenu(song) },
+                                            shapes = IconButtonDefaults.shapes(),
+                                        ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.more_vert),
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.more_options),
                                             )
                                         }
                                     },
                                     modifier = Modifier
-                                        .widthIn(max = 720.dp)
+                                        .widthIn(max = HistoryMaxContentWidth)
                                         .fillMaxWidth()
                                         .combinedClickable(
                                             onClick = {
@@ -764,7 +963,7 @@ private fun HistoryFeedContent(
                                                     playerConnection.togglePlayPause()
                                                 } else {
                                                     playerConnection.playQueue(
-                                                        YouTubeQueue.radio(song.toMediaMetadata())
+                                                        YouTubeQueue.radio(song.toMediaMetadata()),
                                                     )
                                                 }
                                             },
@@ -773,6 +972,7 @@ private fun HistoryFeedContent(
                                         .animateItem(),
                                 )
                             }
+
                             else -> Unit
                         }
                     }
@@ -790,9 +990,10 @@ private fun HistoryFeedContent(
                             MaterialShapes.Cookie7Sided.toShape()
                         },
                         title = stringResource(
-                            if (isFilteredEmpty) R.string.no_results_found else R.string.history_empty_local_title
+                            if (isFilteredEmpty) R.string.no_results_found else R.string.history_empty_local_title,
                         ),
                         description = if (isFilteredEmpty) "" else stringResource(R.string.history_empty_local_desc),
+                        isPureBlack = isPureBlack,
                     )
                 }
             } else {
@@ -816,91 +1017,100 @@ private fun HistoryFeedContent(
                     when (item) {
                         is FlatHistoryItem.LocalHeader -> {
                             val sectionTitle = dateAgoToString(item.dateAgo)
-                            val sectionMediaItems = remember(flatLocalItems, item.dateAgo) {
-                                flatLocalItems
-                                    .filterIsInstance<FlatHistoryItem.LocalSong>()
-                                    .filter { it.dateAgo == item.dateAgo }
-                                    .map { it.event.song.toMediaItem() }
-                            }
+                            val sectionMediaItems = localSectionMedia[item.dateAgo].orEmpty()
                             NavigationTitle(
                                 title = sectionTitle,
                                 label = pluralStringResource(R.plurals.n_song, item.count, item.count),
-                                onPlayAllClick = if (sectionMediaItems.isNotEmpty() && !inSelectMode) {
+                                onPlayAllClick = sectionMediaItems.takeIf { it.isNotEmpty() && !inSelectMode }?.let { items ->
                                     {
                                         playerConnection.playQueue(
-                                            ListQueue(
-                                                title = sectionTitle,
-                                                items = sectionMediaItems,
-                                            )
+                                            ListQueue(title = sectionTitle, items = items),
                                         )
                                     }
-                                } else {
-                                    null
                                 },
-                                onShuffleClick = if (sectionMediaItems.size > 1 && !inSelectMode) {
+                                onShuffleClick = sectionMediaItems.takeIf { it.size > 1 && !inSelectMode }?.let { items ->
                                     {
                                         playerConnection.playQueue(
-                                            ListQueue(
-                                                title = sectionTitle,
-                                                items = sectionMediaItems.shuffled(),
-                                            )
+                                            ListQueue(title = sectionTitle, items = items.shuffled()),
                                         )
                                     }
-                                } else {
-                                    null
                                 },
                                 modifier = Modifier
-                                    .widthIn(max = 720.dp)
+                                    .widthIn(max = HistoryMaxContentWidth)
                                     .fillMaxWidth()
                                     .animateItem(),
                             )
                         }
+
                         is FlatHistoryItem.LocalSong -> {
                             val event = item.event
                             val isSelected = event.event.id in selection
+                            val sectionMediaItems = localSectionMedia[item.dateAgo].orEmpty()
                             SongListItem(
                                 song = event.song,
                                 isActive = event.song.id == mediaMetadataId,
                                 isPlaying = isPlaying,
+                                isSelected = isSelected,
+                                isSwipeable = !inSelectMode,
                                 showInLibraryIcon = true,
                                 showDownloadIcon = false,
-                                shape = listItemShape(item.index, item.sectionSize),
+                                shape = listItemShape(item.index, item.sectionSize, HistoryItemCornerRadius),
                                 trailingContent = {
                                     if (inSelectMode) {
-                                        Checkbox(
-                                            checked = isSelected,
-                                            onCheckedChange = { checked ->
-                                                onCheckedChange(event.event.id, checked)
-                                            },
-                                        )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .padding(end = 12.dp)
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                                    },
+                                                ),
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.check),
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
                                     } else {
-                                        IconButton(onClick = { onShowLocalSongMenu(event) }) {
+                                        IconButton(
+                                            onClick = { onShowLocalSongMenu(event) },
+                                            shapes = IconButtonDefaults.shapes(),
+                                        ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.more_vert),
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.more_options),
                                             )
                                         }
                                     }
                                 },
                                 modifier = Modifier
-                                    .widthIn(max = 720.dp)
+                                    .widthIn(max = HistoryMaxContentWidth)
                                     .fillMaxWidth()
+                                    .then(
+                                        if (inSelectMode) Modifier.semantics { selected = isSelected } else Modifier,
+                                    )
                                     .combinedClickable(
                                         onClick = {
                                             if (inSelectMode) {
                                                 onCheckedChange(event.event.id, !isSelected)
                                             } else if (event.song.id == mediaMetadataId) {
                                                 playerConnection.togglePlayPause()
-                                            } else {
+                                            } else if (sectionMediaItems.isNotEmpty()) {
                                                 playerConnection.playQueue(
                                                     ListQueue(
                                                         title = dateAgoToString(item.dateAgo),
-                                                        items = flatLocalItems
-                                                            .filterIsInstance<FlatHistoryItem.LocalSong>()
-                                                            .filter { it.dateAgo == item.dateAgo }
-                                                            .map { it.event.song.toMediaItem() },
-                                                        startIndex = item.index,
-                                                    )
+                                                        items = sectionMediaItems,
+                                                        startIndex = item.index.coerceIn(0, sectionMediaItems.lastIndex),
+                                                    ),
                                                 )
                                             }
                                         },
@@ -913,14 +1123,11 @@ private fun HistoryFeedContent(
                                     .animateItem(),
                             )
                         }
+
                         else -> Unit
                     }
                 }
             }
-        }
-
-        item(key = "bottom_spacer_history", contentType = "spacer") {
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -930,9 +1137,11 @@ private fun HistoryFeedContent(
 private fun HistorySourceSwitcher(
     selectedSource: HistorySource,
     onSourceSelected: (HistorySource) -> Unit,
+    reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val iconEffects = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val options = listOf(
         Triple(HistorySource.LOCAL, R.string.local_history, R.drawable.phone_android),
         Triple(HistorySource.REMOTE, R.string.history_youtube_music, R.drawable.globe),
@@ -953,7 +1162,7 @@ private fun HistorySourceSwitcher(
                     }
                 },
                 modifier = Modifier
-                    .weight(if (source == HistorySource.LOCAL) 0.8f else 1.2f)
+                    .weight(if (source == HistorySource.LOCAL) 0.84f else 1.16f)
                     .height(48.dp)
                     .semantics { role = Role.RadioButton },
                 colors = ToggleButtonDefaults.colors(
@@ -969,18 +1178,30 @@ private fun HistorySourceSwitcher(
                 },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
             ) {
-                Icon(
-                    painter = painterResource(if (isSelected) R.drawable.check else iconRes),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
+                AnimatedContent(
+                    targetState = isSelected,
+                    transitionSpec = {
+                        (fadeIn(iconEffects) + scaleIn(initialScale = 0.75f, animationSpec = iconEffects))
+                            .togetherWith(fadeOut(iconEffects) + scaleOut(targetScale = 0.75f, animationSpec = iconEffects))
+                    },
+                    label = "history_source_icon",
+                ) { selected ->
+                    Icon(
+                        painter = painterResource(if (selected) R.drawable.check else iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.size(6.dp))
                 Text(
                     text = stringResource(labelRes),
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    ),
+                    style = if (isSelected) {
+                        MaterialTheme.typography.labelLargeEmphasized
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -990,54 +1211,68 @@ private fun HistorySourceSwitcher(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HistorySyncCard(
-    isLoggedIn: Boolean,
+private fun HistorySyncStatusBanner(
     pendingOfflineCount: Int,
     forceSyncState: ForceSyncState,
+    isPureBlack: Boolean,
+    reducedMotion: Boolean,
     onForceSync: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
     val cookieShape = MaterialShapes.Cookie9Sided.toShape()
-    val targetContainerColor = when {
-        forceSyncState is ForceSyncState.Failed -> MaterialTheme.colorScheme.errorContainer
-        forceSyncState is ForceSyncState.Syncing ||
-            (forceSyncState is ForceSyncState.Completed &&
-                (forceSyncState.syncedMissingCount > 0 || forceSyncState.syncedOfflineCount > 0)) ->
-            MaterialTheme.colorScheme.secondaryContainer
+    val colorSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val isSyncing = forceSyncState is ForceSyncState.Syncing
+    val isFailed = forceSyncState is ForceSyncState.Failed
+    val isCompleted = forceSyncState is ForceSyncState.Completed
+    val isCompletedClean = forceSyncState is ForceSyncState.Completed && forceSyncState.failedCount == 0
+    val isPaused = forceSyncState is ForceSyncState.PausedInPrivacy
+    val canDismiss = isCompleted || isFailed || isPaused
+
+    val targetContainer = when {
+        isFailed -> MaterialTheme.colorScheme.errorContainer
+        isSyncing -> MaterialTheme.colorScheme.secondaryContainer
+        isCompletedClean -> MaterialTheme.colorScheme.primaryContainer
+        isPureBlack -> MaterialTheme.colorScheme.surfaceContainerLowest
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
-    val containerColor by animateColorAsState(
-        targetValue = targetContainerColor,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "sync_card_bg",
-    )
+    val targetContent = when {
+        isFailed -> MaterialTheme.colorScheme.onErrorContainer
+        isSyncing -> MaterialTheme.colorScheme.onSecondaryContainer
+        isCompletedClean -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val containerColor by animateColorAsState(targetContainer, colorSpec, label = "sync_banner_bg")
+    val contentColor by animateColorAsState(targetContent, colorSpec, label = "sync_banner_fg")
+
     val badgeBg = when {
-        forceSyncState is ForceSyncState.Failed -> MaterialTheme.colorScheme.error
-        forceSyncState is ForceSyncState.Syncing || pendingOfflineCount > 0 -> MaterialTheme.colorScheme.primary
+        isFailed -> MaterialTheme.colorScheme.error
+        isSyncing -> MaterialTheme.colorScheme.primary
+        isCompletedClean -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.primaryContainer
     }
-    val badgeContent = when {
-        forceSyncState is ForceSyncState.Failed -> MaterialTheme.colorScheme.onError
-        forceSyncState is ForceSyncState.Syncing || pendingOfflineCount > 0 -> MaterialTheme.colorScheme.onPrimary
+    val badgeFg = when {
+        isFailed -> MaterialTheme.colorScheme.onError
+        isSyncing -> MaterialTheme.colorScheme.onPrimary
+        isCompletedClean -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
-    val statusSubtitle = when {
-        !isLoggedIn -> stringResource(R.string.history_sync_card_signed_out)
+    val statusText = when {
         forceSyncState is ForceSyncState.Syncing -> {
             if (forceSyncState.drainingOffline || forceSyncState.total <= 0) {
                 stringResource(R.string.history_sync_draining_offline)
             } else {
-                val base = stringResource(
+                val progress = stringResource(
                     R.string.history_sync_progress,
                     forceSyncState.current,
                     forceSyncState.total,
                 )
                 val title = forceSyncState.currentSongTitle
-                if (!title.isNullOrBlank()) "$base · $title" else base
+                if (!title.isNullOrBlank()) "$progress · $title" else progress
             }
         }
+
         forceSyncState is ForceSyncState.Completed -> {
             val totalSynced = forceSyncState.syncedOfflineCount + forceSyncState.syncedMissingCount
             when {
@@ -1059,24 +1294,25 @@ private fun HistorySyncCard(
                 else -> stringResource(R.string.history_sync_already_up_to_date)
             }
         }
-        forceSyncState is ForceSyncState.NotLoggedIn -> stringResource(R.string.history_sync_card_signed_out)
+
         forceSyncState is ForceSyncState.PausedInPrivacy -> stringResource(R.string.history_sync_card_paused)
         forceSyncState is ForceSyncState.Failed -> {
             val msg = forceSyncState.message
             if (!msg.isNullOrBlank()) "${stringResource(R.string.history_sync_failed)} · $msg"
             else stringResource(R.string.history_sync_failed)
         }
+
         pendingOfflineCount > 0 -> stringResource(R.string.history_sync_queued_offline, pendingOfflineCount)
-        else -> stringResource(R.string.history_sync_card_ready)
+        else -> return
     }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = containerColor,
-        tonalElevation = 1.dp,
+        contentColor = contentColor,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1085,26 +1321,23 @@ private fun HistorySyncCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .clip(cookieShape)
                         .background(badgeBg),
                 ) {
-                    if (forceSyncState is ForceSyncState.Syncing) {
+                    if (isSyncing) {
                         LoadingIndicator(
-                            modifier = Modifier.size(28.dp),
-                            color = badgeContent,
+                            modifier = Modifier.size(24.dp),
+                            color = badgeFg,
                         )
                     } else {
-                        val iconRes = when (forceSyncState) {
-                            is ForceSyncState.Completed ->
-                                if (forceSyncState.failedCount == 0) R.drawable.check else R.drawable.cloud_sync
-                            else -> R.drawable.cloud_sync
-                        }
                         Icon(
-                            painter = painterResource(iconRes),
+                            painter = painterResource(
+                                if (isCompletedClean) R.drawable.check else R.drawable.cloud_sync,
+                            ),
                             contentDescription = null,
-                            tint = badgeContent,
-                            modifier = Modifier.size(22.dp),
+                            tint = badgeFg,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -1115,61 +1348,75 @@ private fun HistorySyncCard(
                 ) {
                     Text(
                         text = stringResource(R.string.history_sync_card_title),
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        color = if (forceSyncState is ForceSyncState.Failed) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = statusSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (forceSyncState is ForceSyncState.Failed) {
-                            MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = contentColor.copy(alpha = 0.85f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                if (isLoggedIn) {
+                if (isFailed || (!isSyncing && !isPaused && !isCompleted && pendingOfflineCount > 0)) {
                     FilledTonalButton(
-                        enabled = forceSyncState !is ForceSyncState.Syncing,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onForceSync()
-                        },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        onClick = onForceSync,
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = if (isFailed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                            contentColor = if (isFailed) {
+                                MaterialTheme.colorScheme.onError
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
                         ),
+                        modifier = Modifier.height(40.dp),
+                    ) {
+                        Text(
+                            text = stringResource(if (isFailed) R.string.retry else R.string.history_force_sync),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                if (canDismiss) {
+                    IconButton(
+                        onClick = onDismiss,
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.sync),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Text(
-                            text = stringResource(R.string.history_force_sync),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
+                            painter = painterResource(R.drawable.close),
+                            contentDescription = stringResource(R.string.dismiss),
+                            tint = contentColor.copy(alpha = 0.8f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
 
             AnimatedVisibility(
-                visible = forceSyncState is ForceSyncState.Syncing,
-                enter = expandVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
-                exit = shrinkVertically(animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
+                visible = isSyncing,
+                enter = expandVertically(
+                    animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
+                ) + fadeIn(
+                    animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+                ),
+                exit = shrinkVertically(
+                    animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
+                ) + fadeOut(
+                    animationSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+                ),
             ) {
                 val syncingState = forceSyncState as? ForceSyncState.Syncing
                 Column(modifier = Modifier.padding(top = 12.dp)) {
@@ -1181,9 +1428,7 @@ private fun HistorySyncCard(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        LinearWavyProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -1191,6 +1436,7 @@ private fun HistorySyncCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HistorySearchPill(
     query: TextFieldValue,
@@ -1200,18 +1446,18 @@ private fun HistorySearchPill(
     focusRequester: FocusRequester,
 ) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(end = 6.dp)
-            .height(44.dp),
+            .padding(end = 8.dp)
+            .height(48.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .padding(start = 16.dp, end = 4.dp),
         ) {
             Box(
                 contentAlignment = Alignment.CenterStart,
@@ -1244,11 +1490,11 @@ private fun HistorySearchPill(
             if (query.text.isNotEmpty()) {
                 IconButton(
                     onClick = onClear,
-                    modifier = Modifier.size(32.dp),
+                    shapes = IconButtonDefaults.shapes(),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.close),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.detail_clear_search),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1265,15 +1511,20 @@ private fun HistoryEmptyStateCard(
     badgeShape: Shape,
     title: String,
     description: String,
+    isPureBlack: Boolean,
     actionLabel: String? = null,
     actionIconRes: Int? = null,
     onAction: (() -> Unit)? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (isPureBlack) {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
         modifier = Modifier
-            .widthIn(max = 720.dp)
+            .widthIn(max = HistoryMaxContentWidth)
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 20.dp),
     ) {
@@ -1315,8 +1566,11 @@ private fun HistoryEmptyStateCard(
             if (actionLabel != null && onAction != null) {
                 FilledTonalButton(
                     onClick = onAction,
-                    shape = CircleShape,
-                    modifier = Modifier.padding(top = 4.dp),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .height(44.dp),
                 ) {
                     if (actionIconRes != null) {
                         Icon(
@@ -1326,7 +1580,10 @@ private fun HistoryEmptyStateCard(
                         )
                         Spacer(modifier = Modifier.size(8.dp))
                     }
-                    Text(text = actionLabel)
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                    )
                 }
             }
         }
