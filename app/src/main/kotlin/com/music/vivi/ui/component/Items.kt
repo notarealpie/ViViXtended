@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -142,13 +143,60 @@ import com.music.vivi.utils.rememberPreference
 import com.music.vivi.utils.reportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 const val ActiveBoxAlpha = 0.6f
+
+private val QUADRANT_ALIGNMENTS = listOf(
+    Alignment.TopStart,
+    Alignment.TopEnd,
+    Alignment.BottomStart,
+    Alignment.BottomEnd,
+)
+
+@Composable
+private fun rememberSongsDownloadState(
+    key: Any,
+    loadSongs: suspend () -> List<Song>,
+): Int {
+    val downloadUtil = LocalDownloadUtil.current
+    val songs by produceState<List<Song>>(initialValue = emptyList(), key) {
+        value = withContext(Dispatchers.IO) { loadSongs() }
+    }
+    val downloadState by remember(songs, downloadUtil) {
+        if (songs.isEmpty()) {
+            flowOf(Download.STATE_STOPPED)
+        } else {
+            downloadUtil.downloads.map { allDownloads ->
+                var allCompleted = true
+                var anyActive = false
+                for (song in songs) {
+                    val state = allDownloads[song.id]?.state
+                    if (state != STATE_COMPLETED) {
+                        allCompleted = false
+                    }
+                    if (state == STATE_QUEUED || state == STATE_DOWNLOADING) {
+                        anyActive = true
+                        break
+                    }
+                }
+                when {
+                    allCompleted -> STATE_COMPLETED
+                    anyActive -> STATE_DOWNLOADING
+                    else -> Download.STATE_STOPPED
+                }
+            }.distinctUntilChanged()
+        }
+    }.collectAsState(initial = Download.STATE_STOPPED)
+    return downloadState
+}
 
 @Composable
 fun currentGridThumbnailHeight(): Dp {
@@ -544,13 +592,20 @@ fun ExpressiveSongRow(
                     .size(40.dp)
                     .clip(MaterialShapes.Cookie4Sided.toShape())
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(song.song.thumbnailUrl?.resize(120, 120))
+                val context = LocalContext.current
+                val thumbnailSizePx = with(LocalDensity.current) { 40.dp.roundToPx() }
+                val thumbnailUrl = remember(song.song.thumbnailUrl) { song.song.thumbnailUrl?.resize(120, 120) }
+                val imageRequest = remember(context, thumbnailUrl, thumbnailSizePx) {
+                    ImageRequest.Builder(context)
+                        .data(thumbnailUrl)
+                        .size(thumbnailSizePx)
                         .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = imageRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -735,13 +790,20 @@ fun ArtistListItem(
     subtitle = pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount),
     badges = badges,
     thumbnailContent = {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(artist.artist.thumbnailUrl?.resize(544, 544))
+        val context = LocalContext.current
+        val thumbnailSizePx = with(LocalDensity.current) { ListThumbnailSize.roundToPx() }
+        val thumbnailUrl = remember(artist.artist.thumbnailUrl) { artist.artist.thumbnailUrl?.resize(544, 544) }
+        val imageRequest = remember(context, thumbnailUrl, thumbnailSizePx) {
+            ImageRequest.Builder(context)
+                .data(thumbnailUrl)
+                .size(thumbnailSizePx)
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
+                .build()
+        }
+        AsyncImage(
+            model = imageRequest,
             contentDescription = null,
             modifier = Modifier
                 .size(ListThumbnailSize)
@@ -769,13 +831,18 @@ fun ArtistGridItem(
     subtitle = pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount),
     badges = badges,
     thumbnailContent = {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(artist.artist.thumbnailUrl?.resize(544, 544))
+        val context = LocalContext.current
+        val thumbnailUrl = remember(artist.artist.thumbnailUrl) { artist.artist.thumbnailUrl?.resize(544, 544) }
+        val imageRequest = remember(context, thumbnailUrl) {
+            ImageRequest.Builder(context)
+                .data(thumbnailUrl)
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
+                .build()
+        }
+        AsyncImage(
+            model = imageRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
@@ -793,29 +860,9 @@ fun AlbumListItem(
     modifier: Modifier = Modifier,
     showLikedIcon: Boolean = true,
     badges: @Composable RowScope.() -> Unit = {
-        val downloadUtil = LocalDownloadUtil.current
         val database = LocalDatabase.current
-
-        val songs by produceState<List<Song>>(initialValue = emptyList(), album.id) {
-            withContext(Dispatchers.IO) {
-                value = database.albumSongs(album.id).first()
-            }
-        }
-
-        val allDownloads by downloadUtil.downloads.collectAsState()
-
-        val downloadState by remember(songs, allDownloads) {
-            androidx.compose.runtime.mutableIntStateOf(
-                if (songs.isEmpty()) {
-                    Download.STATE_STOPPED
-                } else {
-                    when {
-                        songs.all { allDownloads[it.id]?.state == STATE_COMPLETED } -> STATE_COMPLETED
-                        songs.any { allDownloads[it.id]?.state in listOf(STATE_QUEUED, STATE_DOWNLOADING) } -> STATE_DOWNLOADING
-                        else -> Download.STATE_STOPPED
-                    }
-                }
-            )
+        val downloadState = rememberSongsDownloadState(album.id) {
+            database.albumSongs(album.id).first()
         }
 
         if (showLikedIcon && album.album.bookmarkedAt != null) {
@@ -862,29 +909,9 @@ fun AlbumGridItem(
     modifier: Modifier = Modifier,
     coroutineScope: CoroutineScope,
     badges: @Composable RowScope.() -> Unit = {
-        val downloadUtil = LocalDownloadUtil.current
         val database = LocalDatabase.current
-
-        val songs by produceState<List<Song>>(initialValue = emptyList(), album.id) {
-            withContext(Dispatchers.IO) {
-                value = database.albumSongs(album.id).first()
-            }
-        }
-
-        val allDownloads by downloadUtil.downloads.collectAsState()
-
-        val downloadState by remember(songs, allDownloads) {
-            androidx.compose.runtime.mutableIntStateOf(
-                if (songs.isEmpty()) {
-                    Download.STATE_STOPPED
-                } else {
-                    when {
-                        songs.all { allDownloads[it.id]?.state == STATE_COMPLETED } -> STATE_COMPLETED
-                        songs.any { allDownloads[it.id]?.state in listOf(STATE_QUEUED, STATE_DOWNLOADING) } -> STATE_DOWNLOADING
-                        else -> Download.STATE_STOPPED
-                    }
-                }
-            )
+        val downloadState = rememberSongsDownloadState(album.id) {
+            database.albumSongs(album.id).first()
         }
 
         if (album.album.bookmarkedAt != null) {
@@ -965,29 +992,9 @@ fun PlaylistListItem(
     modifier: Modifier = Modifier,
     autoPlaylist: Boolean = false,
     badges: @Composable RowScope.() -> Unit = {
-        val downloadUtil = LocalDownloadUtil.current
         val database = LocalDatabase.current
-
-        val songs by produceState<List<Song>>(initialValue = emptyList(), playlist.id) {
-            withContext(Dispatchers.IO) {
-                value = database.playlistSongs(playlist.id).first().map { it.song }
-            }
-        }
-
-        val allDownloads by downloadUtil.downloads.collectAsState()
-
-        val downloadState by remember(songs, allDownloads) {
-            androidx.compose.runtime.mutableIntStateOf(
-                if (songs.isEmpty()) {
-                    Download.STATE_STOPPED
-                } else {
-                    when {
-                        songs.all { allDownloads[it.id]?.state == STATE_COMPLETED } -> STATE_COMPLETED
-                        songs.any { allDownloads[it.id]?.state in listOf(STATE_QUEUED, STATE_DOWNLOADING) } -> STATE_DOWNLOADING
-                        else -> Download.STATE_STOPPED
-                    }
-                }
-            )
+        val downloadState = rememberSongsDownloadState(playlist.id) {
+            database.playlistSongs(playlist.id).first().map { it.song }
         }
 
         Icon.Download(downloadState)
@@ -1050,29 +1057,9 @@ fun PlaylistGridItem(
     modifier: Modifier = Modifier,
     autoPlaylist: Boolean = false,
     badges: @Composable RowScope.() -> Unit = {
-        val downloadUtil = LocalDownloadUtil.current
         val database = LocalDatabase.current
-
-        val songs by produceState<List<Song>>(initialValue = emptyList(), playlist.id) {
-            withContext(Dispatchers.IO) {
-                value = database.playlistSongs(playlist.id).first().map { it.song }
-            }
-        }
-
-        val allDownloads by downloadUtil.downloads.collectAsState()
-
-        val downloadState by remember(songs, allDownloads) {
-            mutableIntStateOf(
-                if (songs.isEmpty()) {
-                    Download.STATE_STOPPED
-                } else {
-                    when {
-                        songs.all { allDownloads[it.id]?.state == STATE_COMPLETED } -> STATE_COMPLETED
-                        songs.any { allDownloads[it.id]?.state in listOf(STATE_QUEUED, STATE_DOWNLOADING) } -> STATE_DOWNLOADING
-                        else -> Download.STATE_STOPPED
-                    }
-                }
-            )
+        val downloadState = rememberSongsDownloadState(playlist.id) {
+            database.playlistSongs(playlist.id).first().map { it.song }
         }
 
         Icon.Download(downloadState)
@@ -1599,14 +1586,18 @@ fun ItemThumbnail(
                     modifier = Modifier.size(32.dp)
                 )
             } else {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val context = LocalContext.current
+                val imageRequest = remember(context, activeUrl) {
+                    ImageRequest.Builder(context)
                         .data(activeUrl)
                         .crossfade(true)
                         .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = imageRequest,
                     contentDescription = null,
                     contentScale = if (shouldCrop) ContentScale.Crop else ContentScale.Fit,
                     onSuccess = { hasLoadError = false },
@@ -1698,13 +1689,17 @@ fun LocalThumbnail(
         val isYtLetterboxed = remember(thumbnailUrl) {
             isLetterboxedYtThumbnail(thumbnailUrl)
         }
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
+        val context = LocalContext.current
+        val imageRequest = remember(context, thumbnailUrl) {
+            ImageRequest.Builder(context)
                 .data(thumbnailUrl)
                 .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                 .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
+                .build()
+        }
+        AsyncImage(
+            model = imageRequest,
             contentDescription = null,
             contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier
@@ -1816,17 +1811,23 @@ fun PlaylistThumbnail(
             placeHolder()
         }
         1 -> {
+            val context = LocalContext.current
+            val sizePx = with(LocalDensity.current) { size.roundToPx() }
             val isYtLetterboxed = remember(thumbnails) {
                 isLetterboxedYtThumbnail(thumbnails.firstOrNull())
             }
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(thumbnails[0].resize(544, 544))
-                    .apply { /* Removed cache key extensions due to unresolved in env */ }
+            val thumbUrl = remember(thumbnails) { thumbnails[0].resize(544, 544) }
+            val imageRequest = remember(context, thumbUrl, sizePx) {
+                ImageRequest.Builder(context)
+                    .data(thumbUrl)
+                    .size(sizePx)
                     .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                     .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = imageRequest,
                 contentDescription = null,
                 contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
                 placeholder = painterResource(R.drawable.queue_music),
@@ -1847,20 +1848,22 @@ fun PlaylistThumbnail(
                 .size(size)
                 .clip(shape)
         ) {
-            listOf(
-                Alignment.TopStart,
-                Alignment.TopEnd,
-                Alignment.BottomStart,
-                Alignment.BottomEnd
-            ).fastForEachIndexed { index, alignment ->
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(thumbnails.getOrNull(index)?.resize(544, 544))
-                        .apply { /* Removed cache key extensions due to unresolved in env */ }
+            val context = LocalContext.current
+            val halfSizePx = with(LocalDensity.current) { (size / 2).roundToPx() }
+            QUADRANT_ALIGNMENTS.fastForEachIndexed { index, alignment ->
+                val rawUrl = thumbnails.getOrNull(index)
+                val thumbUrl = remember(rawUrl) { rawUrl?.resize(256, 256) }
+                val imageRequest = remember(context, thumbUrl, halfSizePx) {
+                    ImageRequest.Builder(context)
+                        .data(thumbUrl)
+                        .size(halfSizePx)
                         .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
                         .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = imageRequest,
                     contentDescription = null,
                     contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
                     placeholder = painterResource(R.drawable.queue_music),

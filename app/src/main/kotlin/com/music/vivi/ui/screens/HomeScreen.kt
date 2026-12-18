@@ -52,6 +52,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -190,6 +191,8 @@ import kotlin.math.min
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.music.vivi.viewmodels.DailyDiscoverItem
@@ -493,6 +496,28 @@ fun HomeScreen(
     val allYtItems by viewModel.allYtItems.collectAsState()
     val speedDialItems by viewModel.speedDialItems.collectAsState()
     val pinnedSpeedDialItems by viewModel.pinnedSpeedDialItems.collectAsState()
+    val pinnedSpeedDialIds = remember(pinnedSpeedDialItems) {
+        pinnedSpeedDialItems.mapTo(HashSet(pinnedSpeedDialItems.size)) { it.id }
+    }
+    val distinctQuickPicks = remember(quickPicks) {
+        quickPicks?.distinctBy { it.id }.orEmpty()
+    }
+    val distinctForgottenFavorites = remember(forgottenFavorites) {
+        forgottenFavorites?.distinctBy { it.id }.orEmpty()
+    }
+    val homeSongIds = remember(distinctQuickPicks, distinctForgottenFavorites) {
+        buildList(distinctQuickPicks.size + distinctForgottenFavorites.size) {
+            distinctQuickPicks.forEach { add(it.id) }
+            distinctForgottenFavorites.forEach { add(it.id) }
+        }.distinct()
+    }
+    val liveHomeSongsById by remember(database, homeSongIds) {
+        if (homeSongIds.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            database.songsByIds(homeSongIds).map { list -> list.associateBy { it.id } }
+        }
+    }.collectAsState(initial = emptyMap())
     val selectedChip by viewModel.selectedChip.collectAsState()
 
     val isLoading: Boolean by viewModel.isLoading.collectAsState()
@@ -1105,7 +1130,7 @@ fun HomeScreen(
                                                                 val actualIndex = if (globalItemIndex < itemsPerPage - 1) globalItemIndex else globalItemIndex - 1
                                                                 if (actualIndex < items.size) {
                                                                     val item = items[actualIndex]
-                                                                    val isPinned by database.speedDialDao.isPinned(item.id).collectAsState(initial = false)
+                                                                    val isPinned = item.id in pinnedSpeedDialIds
 
                                                                 Box(
                                                                     modifier = Modifier
@@ -1116,7 +1141,7 @@ fun HomeScreen(
                                                                     SpeedDialGridItem(
                                                                         item = item,
                                                                         isPinned = isPinned,
-                                                                        isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
+                                                                        isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,
                                                                         isPlaying = isPlaying,
                                                                         modifier = Modifier
                                                                             .fillMaxSize()
@@ -1239,17 +1264,15 @@ fun HomeScreen(
                                             .animateItem()
                                     ) {
                                         itemsIndexed(
-                                            items = quickPicks.distinctBy { it.id },
+                                            items = distinctQuickPicks,
                                             key = { _, it -> it.id }
                                         ) { index, originalSong ->
-                                            // fetch song from database to keep updated
-                                            val song by database.song(originalSong.id)
-                                                .collectAsState(initial = originalSong)
+                                            val song = liveHomeSongsById[originalSong.id] ?: originalSong
 
                                             SongListItem(
-                                                song = song!!,
+                                                song = song,
                                                 showInLibraryIcon = true,
-                                                isActive = song!!.id == mediaMetadata?.id,
+                                                isActive = song.id == mediaMetadata?.id,
                                                 isPlaying = isPlaying,
                                                 isSwipeable = false,
                                                 shape = listItemShape(index = index % 4, count = 4),
@@ -1258,7 +1281,7 @@ fun HomeScreen(
                                                         onClick = {
                                                             menuState.show {
                                                                 SongMenu(
-                                                                    originalSong = song!!,
+                                                                    originalSong = song,
                                                                     navController = navController,
                                                                     onDismiss = menuState::dismiss
                                                                 )
@@ -1275,12 +1298,12 @@ fun HomeScreen(
                                                     .width(horizontalLazyGridItemWidth)
                                                     .combinedClickable(
                                                         onClick = {
-                                                            if (song!!.id == mediaMetadata?.id) {
+                                                            if (song.id == mediaMetadata?.id) {
                                                                 playerConnection.togglePlayPause()
                                                             } else {
                                                                 playerConnection.playQueue(
                                                                     YouTubeQueue.radio(
-                                                                        song!!.toMediaMetadata()
+                                                                        song.toMediaMetadata()
                                                                     )
                                                                 )
                                                             }
@@ -1289,7 +1312,7 @@ fun HomeScreen(
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             menuState.show {
                                                                 SongMenu(
-                                                                    originalSong = song!!,
+                                                                    originalSong = song,
                                                                     navController = navController,
                                                                     onDismiss = menuState::dismiss
                                                                 )
@@ -1530,7 +1553,10 @@ fun HomeScreen(
                                             }) * rows)
                                             .animateItem()
                                     ) {
-                                        items(keepListening) {
+                                        itemsIndexed(
+                                            items = keepListening,
+                                            key = { index, it -> "${it.id}_$index" }
+                                        ) { _, it ->
                                             localGridItem(it)
                                         }
                                     }
@@ -1576,12 +1602,15 @@ fun HomeScreen(
                                 }
 
                                 item(key = "account_playlists_list") {
+                                    val distinctAccountPlaylists = remember(accountPlaylists) {
+                                        accountPlaylists.distinctBy { it.id }
+                                    }
                                     LazyRow(
                                         contentPadding = homeCarouselContentPadding(),
                                         modifier = Modifier.animateItem()
                                     ) {
                                         items(
-                                            items = accountPlaylists.distinctBy { it.id },
+                                            items = distinctAccountPlaylists,
                                             key = { it.id },
                                         ) { item ->
                                             ytGridItem(item)
@@ -1636,16 +1665,15 @@ fun HomeScreen(
                                             .animateItem()
                                     ) {
                                         itemsIndexed(
-                                            items = forgottenFavorites.distinctBy { it.id },
+                                            items = distinctForgottenFavorites,
                                             key = { _, it -> it.id }
                                         ) { index, originalSong ->
-                                            val song by database.song(originalSong.id)
-                                                .collectAsState(initial = originalSong)
+                                            val song = liveHomeSongsById[originalSong.id] ?: originalSong
 
                                             SongListItem(
-                                                song = song!!,
+                                                song = song,
                                                 showInLibraryIcon = true,
-                                                isActive = song!!.id == mediaMetadata?.id,
+                                                isActive = song.id == mediaMetadata?.id,
                                                 isPlaying = isPlaying,
                                                 isSwipeable = false,
                                                 shape = listItemShape(index = index % rows, count = rows),
@@ -1655,7 +1683,7 @@ fun HomeScreen(
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             menuState.show {
                                                                 SongMenu(
-                                                                    originalSong = song!!,
+                                                                    originalSong = song,
                                                                     navController = navController,
                                                                     onDismiss = menuState::dismiss
                                                                 )
@@ -1672,12 +1700,12 @@ fun HomeScreen(
                                                     .width(horizontalLazyGridItemWidth)
                                                     .combinedClickable(
                                                         onClick = {
-                                                            if (song!!.id == mediaMetadata?.id) {
+                                                            if (song.id == mediaMetadata?.id) {
                                                                 playerConnection.togglePlayPause()
                                                             } else {
                                                                 playerConnection.playQueue(
                                                                     YouTubeQueue.radio(
-                                                                        song!!.toMediaMetadata()
+                                                                        song.toMediaMetadata()
                                                                     )
                                                                 )
                                                             }
@@ -1686,7 +1714,7 @@ fun HomeScreen(
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             menuState.show {
                                                                 SongMenu(
-                                                                    originalSong = song!!,
+                                                                    originalSong = song,
                                                                     navController = navController,
                                                                     onDismiss = menuState::dismiss
                                                                 )
@@ -1738,7 +1766,10 @@ fun HomeScreen(
                                         contentPadding = homeCarouselContentPadding(),
                                         modifier = Modifier.animateItem()
                                     ) {
-                                        items(recommendation.items) { item ->
+                                        itemsIndexed(
+                                            items = recommendation.items,
+                                            key = { index, item -> "${item.id}_$index" }
+                                        ) { _, item ->
                                             ytGridItem(item)
                                         }
                                     }
@@ -1888,11 +1919,14 @@ fun HomeScreen(
                                             contentPadding = homeCarouselContentPadding(),
                                             modifier = Modifier.animateItem()
                                         ) {
-                                            items(sectionData.items) { item ->
+                                            itemsIndexed(
+                                                items = sectionData.items,
+                                                key = { index, item -> "${item.id}_$index" }
+                                            ) { _, item ->
                                                 if (item is SongItem) {
                                                     YouTubeGridItem(
                                                         item = item,
-                                                        isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
+                                                        isActive = item.id == mediaMetadata?.id || item.id == mediaMetadata?.album?.id,
                                                         isPlaying = isPlaying,
                                                         coroutineScope = scope,
                                                         thumbnailRatio = 16f / 9f,
@@ -1937,7 +1971,10 @@ fun HomeScreen(
                                             contentPadding = homeCarouselContentPadding(),
                                             modifier = Modifier.animateItem()
                                         ) {
-                                            items(sectionData.items) { item ->
+                                            itemsIndexed(
+                                                items = sectionData.items,
+                                                key = { index, item -> "${item.id}_$index" }
+                                            ) { _, item ->
                                                 ytGridItem(item)
                                             }
                                         }
@@ -1964,7 +2001,10 @@ fun HomeScreen(
                                             .height((MoodAndGenresButtonHeight + 12.dp) * 4 + 12.dp)
                                             .animateItem()
                                     ) {
-                                        items(moodAndGenres) {
+                                        itemsIndexed(
+                                            items = moodAndGenres,
+                                            key = { index, it -> "${it.endpoint.browseId}_${it.endpoint.params}_$index" }
+                                        ) { _, it ->
                                             MoodAndGenresButton(
                                                 title = it.title,
                                                 onClick = {

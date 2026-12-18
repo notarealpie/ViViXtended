@@ -126,7 +126,6 @@ class BlendView @JvmOverloads constructor(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT
                     )
-                    setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 }
             }
             switcher.inAnimation = animationIn
@@ -223,6 +222,7 @@ class BlendView @JvmOverloads constructor(
         val bmpFromCoil = runCatching {
             val request = ImageRequest.Builder(context)
                 .data(normalizedUrl)
+                .size(PICTURE_SIZE)
                 .allowHardware(false)
                 .build()
             val result = context.imageLoader.execute(request)

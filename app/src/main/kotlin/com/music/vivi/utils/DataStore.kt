@@ -16,13 +16,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.music.vivi.extensions.toEnum
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.properties.ReadOnlyProperty
@@ -32,6 +38,23 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "se
 @Volatile
 @PublishedApi
 internal var cachedPreferences: Preferences? = null
+
+private val sharedPrefsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+@Volatile
+private var sharedPreferencesStateFlow: StateFlow<Preferences>? = null
+
+@PublishedApi
+internal fun Context.sharedPreferencesFlow(): StateFlow<Preferences> =
+    sharedPreferencesStateFlow ?: synchronized(sharedPrefsScope) {
+        sharedPreferencesStateFlow ?: applicationContext.dataStore.data
+            .onEach { cachedPreferences = it }
+            .stateIn(
+                scope = sharedPrefsScope,
+                started = SharingStarted.Eagerly,
+                initialValue = cachedPreferences ?: emptyPreferences(),
+            ).also { sharedPreferencesStateFlow = it }
+    }
 
 operator fun <T> DataStore<Preferences>.get(key: Preferences.Key<T>): T? =
     cachedPreferences?.get(key) ?: runBlocking(Dispatchers.IO) {
@@ -89,19 +112,20 @@ fun <T> rememberPreference(
 ): MutableState<T> {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val prefsFlow = remember(context) { context.sharedPreferencesFlow() }
 
-    val initialValue = remember {
-        cachedPreferences?.get(key) ?: defaultValue
+    val initialValue = remember(prefsFlow, key, defaultValue) {
+        prefsFlow.value[key] ?: defaultValue
     }
 
     val state =
-        remember {
-            context.dataStore.data
+        remember(prefsFlow, key, defaultValue) {
+            prefsFlow
                 .map { it[key] ?: defaultValue }
                 .distinctUntilChanged()
         }.collectAsStateWithLifecycle(initialValue)
 
-    return remember {
+    return remember(context, key, coroutineScope, state) {
         object : MutableState<T> {
             override var value: T
                 get() = state.value
@@ -127,19 +151,20 @@ inline fun <reified T : Enum<T>> rememberEnumPreference(
 ): MutableState<T> {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val prefsFlow = remember(context) { context.sharedPreferencesFlow() }
 
-    val initialValue = remember {
-        cachedPreferences?.get(key)?.toEnum(defaultValue) ?: defaultValue
+    val initialValue = remember(prefsFlow, key, defaultValue) {
+        prefsFlow.value[key]?.toEnum(defaultValue) ?: defaultValue
     }
 
     val state =
-        remember {
-            context.dataStore.data
+        remember(prefsFlow, key, defaultValue) {
+            prefsFlow
                 .map { it[key].toEnum(defaultValue = defaultValue) }
                 .distinctUntilChanged()
         }.collectAsStateWithLifecycle(initialValue)
 
-    return remember {
+    return remember(context, key, coroutineScope, state) {
         object : MutableState<T> {
             override var value: T
                 get() = state.value
