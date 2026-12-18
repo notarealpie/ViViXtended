@@ -1002,6 +1002,10 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
+    var isFullScreen by rememberSaveable {
+        mutableStateOf(false)
+    }
+
     val audioVideoScope = rememberCoroutineScope()
     val audioVideoSwitchEnabled by rememberPreference(AudioVideoSwitchEnabledKey, defaultValue = true)
     val audioVideoAutoMatch by rememberPreference(AudioVideoAutoMatchKey, defaultValue = true)
@@ -1283,10 +1287,6 @@ fun BottomSheetPlayer(
     BackHandler(enabled = (showInlineLyrics || showInlineQueue) && !useNewPlayerDesign) {
         showInlineLyrics = false
         showInlineQueue = false
-    }
-
-    var isFullScreen by rememberSaveable {
-        mutableStateOf(false)
     }
 
     LaunchedEffect(showInlineLyrics, state.isCollapsed) {
