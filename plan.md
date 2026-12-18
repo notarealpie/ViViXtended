@@ -69,7 +69,7 @@ Constraints honored: no Gradle build/compile, no version bump, no Python edits, 
 
 Status: implemented on branch `arena/af0887ae-vivixtended`; awaiting owner feedback and a CI build.
 No local Gradle run, no version bump, no `values-*/` edits (copy only in `values/vivi_strings.xml`).
-Follows the `material-3` skill (M3 Expressive) and the `unslop-anything` `material-you` style; chart in `.unslop-anything/chart.md`.
+Follows Material 3 Expressive in the Material You style.
 
 ## Diagnosis (before)
 
@@ -120,7 +120,7 @@ Material 3 Expressive, theme-derived. One screen, one chapter.
   creation failure message and retry (`PlaylistCreationState.Failed`), share failure toast.
 - **Data safety**: `WrappedManager` index fixes (`drop(5)`, `drop(2).take(3)`) and a
   `played` try/catch around the load so short histories show no-data instead of crashing.
-- **Kept handlers** (unslop wiring): tap zones, mute toggle, close, share, conclusion close,
+- **Kept handlers**: tap zones, mute toggle, close, share, conclusion close,
   create playlist, intro next.
 
 ## Files
