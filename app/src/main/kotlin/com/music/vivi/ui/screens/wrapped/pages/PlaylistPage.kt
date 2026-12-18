@@ -4,25 +4,40 @@
  */
 package com.music.vivi.ui.screens.wrapped.pages
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,30 +47,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.LocalWrappedManager
 import com.music.vivi.ui.screens.wrapped.PlaylistCreationState
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
-import com.music.vivi.constants.AppFont
-import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
+import com.music.vivi.ui.screens.wrapped.components.AutoResizingText
+import com.music.vivi.ui.screens.wrapped.components.WrappedPageContainer
+import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
+import com.music.vivi.ui.utils.rememberReducedMotion
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlaylistPage(isVisible: Boolean = true) {
     val manager = LocalWrappedManager.current
     val state by manager.state.collectAsState()
     val playlistCreationState = state.playlistCreationState
+    val reducedMotion = rememberReducedMotion()
+    val motionScheme = MaterialTheme.motionScheme
 
     val (playlistImageRes, playlistImageName) = remember {
         if (Random.nextBoolean()) {
@@ -65,94 +82,152 @@ fun PlaylistPage(isVisible: Boolean = true) {
         }
     }
 
-    var startAnimation by remember { mutableStateOf(false) }
+    var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(isVisible) {
         if (isVisible) {
-            delay(120)
-            startAnimation = true
+            if (!reducedMotion) delay(120)
+            revealed = true
         }
     }
 
-    val wrappedFont = rememberDownloadedOrDefaultFont(AppFont.OUTFIT)
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (startAnimation) 1f else 0f,
-        animationSpec = tween(durationMillis = 550),
-        label = "playlistAlpha"
-    )
+    val enterSpatial = if (reducedMotion) snap() else motionScheme.slowSpatialSpec<IntOffset>()
+    val enterScale = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec<Float>()
+    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+    val puffyShape = MaterialShapes.Puffy.toShape()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 32.dp)
-            .alpha(contentAlpha),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        AutoResizingText(
-            text = stringResource(R.string.wrapped_playlist_ready),
-            style = TextStyle(
-                fontFamily = wrappedFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = 34.sp,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                lineHeight = 40.sp
-            )
-        )
-        Spacer(modifier = Modifier.height(28.dp))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF06B6D4)
+    WrappedPageContainer {
+        AnimatedVisibility(
+            visible = revealed,
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -24 }
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            AutoResizingText(
+                text = stringResource(R.string.wrapped_playlist_ready),
+                style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(WrappedSpacing.Lg))
+
+        AnimatedVisibility(
+            visible = revealed,
+            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.88f, animationSpec = enterScale)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(32.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             ) {
-                Image(
-                    painter = painterResource(id = playlistImageRes),
-                    contentDescription = stringResource(R.string.album_cover_desc),
-                    modifier = Modifier
-                        .size(220.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                )
-                Spacer(modifier = Modifier.height(18.dp))
-                Text(
-                    text = stringResource(R.string.wrapped_playlist_title, WrappedConstants.YEAR),
-                    style = TextStyle(
-                        fontFamily = wrappedFont,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF090D16)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 28.dp, y = 24.dp)
+                            .size(124.dp)
+                            .clip(puffyShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                     )
-                )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(WrappedSpacing.Lg),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Image(
+                            painter = painterResource(id = playlistImageRes),
+                            contentDescription = stringResource(R.string.album_cover_desc),
+                            modifier = Modifier
+                                .size(220.dp)
+                                .clip(RoundedCornerShape(24.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = stringResource(R.string.wrapped_playlist_title, WrappedConstants.YEAR),
+                            style = MaterialTheme.typography.titleLargeEmphasized.copy(
+                                textAlign = TextAlign.Center
+                            )
+                        )
+                    }
+                }
             }
         }
-        Spacer(modifier = Modifier.height(32.dp))
-        Button(
-            onClick = {
-                if (playlistCreationState == PlaylistCreationState.Idle) {
-                    manager.createPlaylist(playlistImageName)
-                }
-            },
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-            contentPadding = PaddingValues(horizontal = 36.dp, vertical = 16.dp)
+
+        Spacer(modifier = Modifier.height(WrappedSpacing.Xl))
+
+        AnimatedVisibility(
+            visible = revealed,
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
         ) {
-            when (playlistCreationState) {
-                is PlaylistCreationState.Idle -> Text(
-                    text = stringResource(R.string.wrapped_create_playlist),
-                    style = TextStyle(color = Color(0xFF090D16), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                )
-                is PlaylistCreationState.Creating -> CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    color = Color(0xFF090D16),
-                    strokeWidth = 2.dp
-                )
-                is PlaylistCreationState.Success -> Text(
-                    text = stringResource(R.string.wrapped_playlist_saved),
-                    style = TextStyle(color = Color(0xFF090D16), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                )
+            Button(
+                onClick = {
+                    if (playlistCreationState == PlaylistCreationState.Idle) {
+                        manager.createPlaylist(playlistImageName)
+                    }
+                },
+                enabled = playlistCreationState != PlaylistCreationState.Creating,
+                shapes = ButtonDefaults.shapes(
+                    shape = CircleShape,
+                    pressedShape = RoundedCornerShape(16.dp)
+                ),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                    disabledContentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 0.dp),
+                modifier = Modifier.height(56.dp)
+            ) {
+                AnimatedContent(
+                    targetState = playlistCreationState,
+                    transitionSpec = {
+                        (fadeIn(enterEffects) + scaleIn(initialScale = 0.85f, animationSpec = enterScale))
+                            .togetherWith(fadeOut(enterEffects))
+                    },
+                    label = "playlistButtonContent"
+                ) { currentState ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        when (currentState) {
+                            is PlaylistCreationState.Idle -> {
+                                Icon(
+                                    painter = painterResource(R.drawable.playlist_add),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(WrappedSpacing.Sm))
+                                Text(
+                                    text = stringResource(R.string.wrapped_create_playlist),
+                                    style = MaterialTheme.typography.titleMediumEmphasized
+                                )
+                            }
+                            is PlaylistCreationState.Creating -> {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+                            is PlaylistCreationState.Success -> {
+                                Icon(
+                                    painter = painterResource(R.drawable.check),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(WrappedSpacing.Sm))
+                                Text(
+                                    text = stringResource(R.string.wrapped_playlist_saved),
+                                    style = MaterialTheme.typography.titleMediumEmphasized
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

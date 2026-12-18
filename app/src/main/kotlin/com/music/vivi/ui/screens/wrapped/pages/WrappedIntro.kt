@@ -6,7 +6,7 @@
 package com.music.vivi.ui.screens.wrapped.pages
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
@@ -17,13 +17,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,168 +44,168 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.music.vivi.R
+import com.music.vivi.ui.component.rememberMorphingArtworkShape
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
-import com.music.vivi.constants.AppFont
-import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
+import com.music.vivi.ui.screens.wrapped.components.AutoResizingText
+import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
+import com.music.vivi.ui.utils.rememberReducedMotion
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AutoResizingText(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle
+fun WrappedIntro(
+    isVisible: Boolean = true,
+    isPaused: Boolean = false,
+    onNext: () -> Unit
 ) {
-    var scaledTextStyle by remember { mutableStateOf(style) }
-    var readyToDraw by remember { mutableStateOf(false) }
-
-    Text(
-        text = text,
-        style = scaledTextStyle,
-        maxLines = 1,
-        softWrap = false,
-        modifier = modifier.drawWithContent {
-            if (readyToDraw) {
-                drawContent()
-            }
-        },
-        onTextLayout = { textLayoutResult ->
-            if (textLayoutResult.didOverflowWidth) {
-                scaledTextStyle =
-                    scaledTextStyle.copy(fontSize = scaledTextStyle.fontSize * 0.9)
-            } else {
-                readyToDraw = true
-            }
-        }
-    )
-}
-
-@Composable
-fun WrappedIntro(onNext: () -> Unit) {
+    val reducedMotion = rememberReducedMotion()
+    val motionScheme = MaterialTheme.motionScheme
     var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(100)
-        visible = true
+
+    val enterSpatial = if (reducedMotion) snap() else motionScheme.slowSpatialSpec<IntOffset>()
+    val enterScale = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec<Float>()
+    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+
+    LaunchedEffect(isVisible) {
+        if (isVisible) {
+            if (!reducedMotion) delay(100)
+            visible = true
+        }
     }
 
-    val cookie9 = MaterialShapes.Cookie9Sided.toShape()
+    val emblemShape = rememberMorphingArtworkShape(
+        enabled = true,
+        isPlaying = isVisible && !isPaused,
+        fallbackShape = MaterialShapes.Cookie9Sided.toShape()
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp)
+            .displayCutoutPadding(),
+        contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 560.dp)
+                .padding(horizontal = WrappedSpacing.Lg)
         ) {
-            AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(tween(600)) + scaleIn(initialScale = 0.85f, animationSpec = tween(600))
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(120.dp)
-                        .clip(cookie9)
-                        .background(Color(0xFF38BDF8)),
-                    contentAlignment = Alignment.Center
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.8f, animationSpec = enterScale)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.icon),
-                        contentDescription = stringResource(id = R.string.wrapped_logo_content_description),
+                    Box(
                         modifier = Modifier
-                            .size(84.dp)
-                            .clip(CircleShape)
+                            .size(128.dp)
+                            .clip(emblemShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.icon),
+                            contentDescription = stringResource(id = R.string.wrapped_logo_content_description),
+                            modifier = Modifier
+                                .size(86.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(WrappedSpacing.Lg))
+
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 24 }
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = "${WrappedConstants.YEAR} WRAPPED",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLargeEmphasized.copy(
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(WrappedSpacing.Md))
+
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
+                ) {
+                    AutoResizingText(
+                        text = stringResource(id = R.string.wrapped_intro_title),
+                        style = MaterialTheme.typography.displayLargeEmphasized.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(WrappedSpacing.Sm))
 
-            AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(tween(600, delayMillis = 140)) + slideInVertically(tween(600, delayMillis = 140)) { 20 }
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFFFB7185)
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
                 ) {
                     Text(
-                        text = "${WrappedConstants.YEAR} WRAPPED",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            color = Color(0xFF090D16),
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.5.sp
+                        text = stringResource(id = R.string.wrapped_intro_subtitle),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(tween(700, delayMillis = 240)) + slideInVertically(tween(700, delayMillis = 240)) { 24 }
+                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 40 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = WrappedSpacing.Xxl)
             ) {
-                AutoResizingText(
-                    text = stringResource(id = R.string.wrapped_intro_title),
-                    style = TextStyle(
-                        fontFamily = rememberDownloadedOrDefaultFont(AppFont.OUTFIT),
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        letterSpacing = (-1.5).sp,
-                        fontSize = 56.sp,
-                        color = Color.White
+                Button(
+                    onClick = onNext,
+                    shapes = ButtonDefaults.shapes(
+                        shape = CircleShape,
+                        pressedShape = RoundedCornerShape(16.dp)
+                    ),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 32.dp, vertical = 0.dp),
+                    modifier = Modifier.height(56.dp)
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.wrapped_intro_button),
+                        style = MaterialTheme.typography.titleMediumEmphasized
                     )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(tween(700, delayMillis = 360)) + slideInVertically(tween(700, delayMillis = 360)) { 24 }
-            ) {
-                Text(
-                    text = stringResource(id = R.string.wrapped_intro_subtitle),
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        color = Color.White.copy(alpha = 0.78f),
-                        textAlign = TextAlign.Center
+                    Spacer(Modifier.width(WrappedSpacing.Sm))
+                    Icon(
+                        painter = painterResource(R.drawable.arrow_forward),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
                     )
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(700, delayMillis = 500)) + slideInVertically(tween(700, delayMillis = 500)) { 40 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 56.dp)
-        ) {
-            Button(
-                onClick = onNext,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                contentPadding = PaddingValues(horizontal = 40.dp, vertical = 16.dp)
-            ) {
-                Text(
-                    text = stringResource(id = R.string.wrapped_intro_button),
-                    color = Color(0xFF090D16),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
+                }
             }
         }
     }

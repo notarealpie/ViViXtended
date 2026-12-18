@@ -5,28 +5,26 @@
 
 package com.music.vivi.ui.screens.wrapped.pages
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.music.vivi.ui.screens.wrapped.MessagePair
-import com.music.vivi.constants.AppFont
-import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
+import com.music.vivi.ui.screens.wrapped.components.WrappedPageContainer
+import com.music.vivi.ui.utils.rememberReducedMotion
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WrappedMinutesTease(
     messagePair: MessagePair?,
@@ -34,32 +32,44 @@ fun WrappedMinutesTease(
     isDataReady: Boolean,
     isVisible: Boolean
 ) {
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
+    val reducedMotion = rememberReducedMotion()
+    val motionScheme = MaterialTheme.motionScheme
+    val readyToShow = isDataReady && messagePair != null
+
+    LaunchedEffect(isVisible, readyToShow) {
+        if (isVisible && readyToShow) {
             delay(3200)
             onNavigateForward()
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 28.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        AnimatedVisibility(
-            visible = isVisible && messagePair != null && isDataReady,
-            enter = fadeIn(tween(800)) + scaleIn(initialScale = 0.92f, animationSpec = tween(800))
-        ) {
-            Text(
-                text = messagePair?.tease ?: "",
-                color = Color.White,
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
-                textAlign = TextAlign.Center,
-                fontFamily = rememberDownloadedOrDefaultFont(AppFont.OUTFIT),
-                fontWeight = FontWeight.Bold
-            )
+    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+    val enterScale = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec<Float>()
+
+    WrappedPageContainer {
+        AnimatedContent(
+            targetState = isVisible && readyToShow,
+            transitionSpec = {
+                (fadeIn(enterEffects) + scaleIn(initialScale = 0.9f, animationSpec = enterScale))
+                    .togetherWith(fadeOut(enterEffects))
+            },
+            contentAlignment = Alignment.Center,
+            label = "minutesTeaseContent"
+        ) { showMessage ->
+            if (showMessage) {
+                Text(
+                    text = messagePair?.tease.orEmpty(),
+                    style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                )
+            } else {
+                ContainedLoadingIndicator(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         }
     }
 }

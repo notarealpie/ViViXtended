@@ -556,11 +556,11 @@
     <string name="wrapped_total_albums_subtitle">unique albums</string>
     <string name="wrapped_top_album_title">Your top album is</string>
     <string name="wrapped_playlist_ready">Your personal playlist is ready</string>
-    <string name="wrapped_top_5_albums_title">Your top 5 album</string>
+    <string name="wrapped_top_5_albums_title">Your top 5 albums</string>
     <string name="wrapped_album_listening_time">You\'ve listened to this album for %d minutes</string>
     <string name="wrapped_album_listening_time_minutes">%d minutes</string>
     <string name="wrapped_no_data">No data</string>
-    <string name="wrapped_top_5_artists_title">Your top artist\nof the year</string>
+    <string name="wrapped_top_5_artists_title">Your top artists\nof the year</string>
     <string name="wrapped_artist_image_content_description">Artist image</string>
     <string name="wrapped_artist_listening_time">%d minutes</string>
     <string name="wrapped_top_5_songs_title">Your top songs\nof the year</string>
@@ -593,6 +593,8 @@
     <string name="wrapped_playlist_saved">Playlist saved</string>
     <string name="wrapped_share_card">Share card</string>
     <string name="wrapped_card_listen_time">TOTAL LISTEN</string>
+    <string name="wrapped_card_minutes_unit">MIN</string>
+    <string name="wrapped_card_top_song">TOP SONG</string>
     <string name="wrapped_card_top_artist">TOP ARTIST</string>
     <string name="wrapped_card_top_album">TOP ALBUM</string>
 
