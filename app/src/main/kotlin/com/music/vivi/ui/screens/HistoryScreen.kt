@@ -482,7 +482,7 @@ fun HistoryScreen(
                                         val selectedIdSet = selection.toHashSet()
                                         val metadataList = allEvents
                                             .filter { it.event.id in selectedIdSet }
-                                            .map { it.song.toMediaItem().metadata }
+                                            .mapNotNull { it.song.toMediaItem().metadata }
                                         menuState.show {
                                             SelectionMediaMetadataMenu(
                                                 songSelection = metadataList,
