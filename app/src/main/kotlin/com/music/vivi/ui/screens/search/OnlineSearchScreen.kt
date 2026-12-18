@@ -165,7 +165,7 @@ fun OnlineSearchScreen(
                 LazyRow(
                     state = lazyRowState,
                     modifier = Modifier.fillMaxWidth().animateItem(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)
                 ) {
                     items(viewState.recentEvents.distinctBy { it.song.song.id }, key = { "recent_${it.song.song.id}" }) { event ->
                         RecentSearchGridItem(

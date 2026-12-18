@@ -3665,6 +3665,8 @@ class MusicService :
             return
         }
 
+        val failedClient = mediaId?.let { songUrlCache[it]?.clientName }
+
         // Aggressive cache clearing for all playback errors
         if (mediaId != null) {
             performAggressiveCacheClear(mediaId)
@@ -3695,11 +3697,10 @@ class MusicService :
             }
             isPageReloadError(error) -> {
                 Timber.tag(TAG).d("Page reload error detected, performing strict recovery")
-                handlePageReloadError(mediaId)
+                handlePageReloadError(mediaId, failedClient)
                 return
             }
             isExpiredUrlError(error) -> {
-                val failedClient = mediaId?.let { songUrlCache[it]?.clientName }
                 Timber.tag(TAG).d("Expired URL (403) detected for $mediaId (client=$failedClient), refreshing stream URL")
                 handleExpiredUrlError(mediaId, failedClient)
                 return
@@ -3716,7 +3717,12 @@ class MusicService :
         if (error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
             Timber.tag(TAG).d("IO error detected (${error.errorCode}), attempting recovery")
-            handleGenericIOError(mediaId)
+            handleGenericIOError(
+                mediaId = mediaId,
+                failedStreamClient = failedClient?.takeIf {
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+                },
+            )
             return
         }
 
@@ -3905,13 +3911,14 @@ class MusicService :
      * Handles "page needs to be reloaded" errors with strict recovery.
      * This requires clearing decryption caches and getting fresh stream URLs.
      */
-    private fun handlePageReloadError(mediaId: String?) {
+    private fun handlePageReloadError(mediaId: String?, failedStreamClient: String? = null) {
         if (mediaId == null) {
             handleFinalFailure()
             return
         }
 
         incrementRetryCount(mediaId)
+        failedStreamClient?.let { InnerTubeXPlayer.markStreamClientFailed(mediaId, it) }
 
         retryJob?.cancel()
         retryJob = scope.launch {
@@ -3924,9 +3931,13 @@ class MusicService :
             // so the second attempt resolves quickly.
             delay(RETRY_DELAY_MS)
 
-            // Re-prepare the player
-            val currentPosition = player.currentPosition
+            if (!playerInitialized.value) return@launch
             val currentIndex = player.currentMediaItemIndex
+            if (currentIndex == C.INDEX_UNSET || currentIndex !in 0 until player.mediaItemCount) {
+                handleFinalFailure()
+                return@launch
+            }
+            val currentPosition = player.currentPosition
             player.seekTo(currentIndex, currentPosition)
             player.prepare()
 
@@ -3952,19 +3963,25 @@ class MusicService :
         songUrlCache.remove(mediaId)
         Timber.tag(TAG).d("Cleared cached URL for $mediaId (client=$client)")
 
-        scope.launch {
-            if (InnerTubeXPlayer.refreshAfterStreamRejection()) {
-                Timber.tag(TAG).d("Player config refreshed after stream rejection")
-            }
-        }
-
         retryJob?.cancel()
         retryJob = scope.launch {
+            val refreshed = withTimeoutOrNull(5_000L) {
+                runCatching { InnerTubeXPlayer.refreshAfterStreamRejection() }.getOrDefault(false)
+            } ?: false
+            if (refreshed) {
+                Timber.tag(TAG).d("Player config refreshed after stream rejection")
+            }
+
             delay(RETRY_DELAY_MS)
 
+            if (!playerInitialized.value) return@launch
+            val currentIndex = player.currentMediaItemIndex
+            if (currentIndex == C.INDEX_UNSET || currentIndex !in 0 until player.mediaItemCount) {
+                handleFinalFailure()
+                return@launch
+            }
             // Seek to current position to force URL re-resolution
             val currentPosition = player.currentPosition
-            val currentIndex = player.currentMediaItemIndex
             player.seekTo(currentIndex, currentPosition)
             player.prepare()
 
@@ -3975,21 +3992,27 @@ class MusicService :
     /**
      * Handles generic IO errors with recovery attempt.
      */
-    private fun handleGenericIOError(mediaId: String?) {
+    private fun handleGenericIOError(mediaId: String?, failedStreamClient: String? = null) {
         if (mediaId == null) {
             handleFinalFailure()
             return
         }
 
         incrementRetryCount(mediaId)
+        failedStreamClient?.let { InnerTubeXPlayer.markStreamClientFailed(mediaId, it) }
 
         retryJob?.cancel()
         retryJob = scope.launch {
             performAggressiveCacheClear(mediaId)
             delay(RETRY_DELAY_MS)
 
-            val currentPosition = player.currentPosition
+            if (!playerInitialized.value) return@launch
             val currentIndex = player.currentMediaItemIndex
+            if (currentIndex == C.INDEX_UNSET || currentIndex !in 0 until player.mediaItemCount) {
+                handleFinalFailure()
+                return@launch
+            }
+            val currentPosition = player.currentPosition
             player.seekTo(currentIndex, currentPosition)
             player.prepare()
 

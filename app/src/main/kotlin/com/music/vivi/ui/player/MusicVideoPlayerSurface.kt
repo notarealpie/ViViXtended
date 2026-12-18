@@ -398,10 +398,10 @@ fun rememberMusicVideoPlayerController(
         }
     }
 
-    LaunchedEffect(stream) {
+    LaunchedEffect(stream, isAnySurfaceVisible, isLifecycleResumed) {
         val exoPlayer = controller.exoPlayer
         controller.activeStream = stream
-        if (stream == null || stream.url.isBlank()) {
+        if (stream == null || stream.url.isBlank() || !isAnySurfaceVisible || !isLifecycleResumed) {
             controller.isVideoReady = false
             controller.isVideoBuffering = false
             controller.videoAspectRatio = 0f

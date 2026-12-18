@@ -15,6 +15,7 @@ data class Track(
     val duration: Double,
     val plainLyrics: String?,
     val syncedLyrics: String?,
+    val albumName: String? = null,
     val hasWordSync: Boolean? = false,
     val lyricsfile: String? = null,
 )
@@ -22,7 +23,7 @@ data class Track(
 internal fun List<Track>.bestMatchingFor(duration: Int): Track? {
     if (isEmpty()) return null
 
-    if (duration == -1) {
+    if (duration <= 0) {
         return firstOrNull { it.hasWordSync == true && !it.lyricsfile.isNullOrBlank() }
             ?: firstOrNull { it.syncedLyrics != null }
             ?: firstOrNull()
@@ -39,7 +40,7 @@ internal fun List<Track>.bestMatchingFor(duration: Int): Track? {
 internal fun List<Track>.bestMatchingForRelaxed(duration: Int): Track? {
     if (isEmpty()) return null
 
-    if (duration == -1) {
+    if (duration <= 0) {
         return firstOrNull { it.hasWordSync == true && !it.lyricsfile.isNullOrBlank() }
             ?: firstOrNull { it.syncedLyrics != null }
             ?: firstOrNull()
@@ -71,11 +72,13 @@ internal fun List<Track>.bestMatchingFor(
 ): Track? {
     if (isEmpty()) return null
 
-    if (duration == -1) {
+    if (duration <= 0) {
         if (trackName != null && artistName != null) {
             return findBestMatch(trackName, artistName)
         }
-        return firstOrNull { it.syncedLyrics != null } ?: firstOrNull()
+        return firstOrNull { it.hasWordSync == true && !it.lyricsfile.isNullOrBlank() }
+            ?: firstOrNull { it.syncedLyrics != null }
+            ?: firstOrNull()
     }
 
     // Use relaxed matching for duration-based search

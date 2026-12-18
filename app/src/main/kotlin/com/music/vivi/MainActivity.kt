@@ -979,19 +979,16 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val pillMainRoutes = remember {
-                    setOf(Screens.Home.route, Screens.Search.route, Screens.Library.route)
+                    setOf(Screens.Home.route, Screens.Library.route)
                 }
                 var shouldShowTopBar by rememberSaveable { mutableStateOf(false) }
 
-                LaunchedEffect(navBackStackEntry, listenTogetherInTopBar, pillTopBar, isSearchExpandedState.value) {
+                LaunchedEffect(navBackStackEntry, listenTogetherInTopBar, pillTopBar) {
                     val route = navBackStackEntry?.destination?.route
-                    if (route != Screens.Search.route && isSearchExpandedState.value) {
-                        isSearchExpandedState.value = false
-                    }
                     val isListenTogetherScreen = route == Screens.ListenTogether.route ||
                         route == "listen_together_from_topbar"
                     shouldShowTopBar = when {
-                        pillTopBar && route in pillMainRoutes -> !(route == Screens.Search.route && isSearchExpandedState.value)
+                        pillTopBar && route in pillMainRoutes -> true
                         else -> route in topLevelScreens &&
                             route != "settings" &&
                             !(isListenTogetherScreen && listenTogetherInTopBar)

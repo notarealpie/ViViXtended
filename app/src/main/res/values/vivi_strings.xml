@@ -1445,6 +1445,7 @@
     <string name="lyrics_menu_ai_section">Translation &amp; pronunciation</string>
     <string name="lyrics_menu_timing_section">Sync &amp; timing</string>
     <string name="lyrics_synced_badge">Synced</string>
+    <string name="lyrics_word_synced_badge">Word-synced</string>
     <string name="lyrics_plain_badge">Plain</string>
     <string name="new_ai_translation">New AI translation</string>
     <string name="new_ai_translation_desc">Clear saved translation and translate again</string>
