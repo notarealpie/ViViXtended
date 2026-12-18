@@ -212,3 +212,87 @@ small (<20 KB) icons, and all `values-*` localization files.
 Skipped: font subsetting of `google_sans_flex.ttf` (3.8 MB, item 4 —
 needs a glyph-coverage decision), APK splits, and deleting other unused
 drawables (release `shrinkResources` already strips unused resources).
+
+---
+
+# Wrapped (Material 3 Expressive) redesign — implementation plan
+
+Status: implemented on branch `arena/af0887ae-vivixtended`; awaiting owner feedback and a CI build.
+No local Gradle run, no version bump, no `values-*/` edits (copy only in `values/vivi_strings.xml`).
+Follows the `material-3` skill (M3 Expressive) and the `unslop-anything` `material-you` style; chart in `.unslop-anything/chart.md`.
+
+## Diagnosis (before)
+
+- 25 wrapped files, 3.8k lines: a dark "story" skin with hardcoded Tailwind hex pairs
+  (`#38BDF8`, `#FB7185`, `#4ADE80`, `#FB923C`, `#F59E0B`…), white-on-black chrome,
+  infinite blurred radial blobs + dot grid, and a 5s auto-advance.
+- Every page hand-rolled its own typography (`rememberDownloadedOrDefaultFont(AppFont.OUTFIT)`
+  per page, raw 28–112sp sizes, `FontWeight.Bold`/`Black`), duplicated `AutoResizingText`,
+  and a count-up animation that ignored reduced motion.
+- Wrapped chrome: 38dp `IconButton`s inside bordered pills (below the 48dp target), hardcoded
+  `"Mute"`/`"Close"` content descriptions, an untracked uppercase label set on the share card.
+- Copy: `let's go!` / `it's time to see what you've been listening to` / `Your top 5 album`
+  (singular), `TOTAL LISTEN`, `TOP ARTIST`, `TOTAL ALBUM` uppercase eyebrows.
+- States: `WrappedManager.prepare()` swallowed failures (screen showed zeros instead of an
+  error), playlist creation failure reset silently to Idle with no message, share failure only
+  logged; `generatePlaylistMap()` threw on fewer than 6 top songs (`subList(5, size)`,
+  `subList(2, 5)`, `topSongs[2]`).
+- No motion-scheme usage, no `MaterialTheme.motionScheme`, no reduced-motion handling except
+  `ExpressivePagerIndicator`.
+
+## Direction
+
+Material 3 Expressive, theme-derived. One screen, one chapter.
+
+- **Color**: drop every hardcoded hex. All surfaces/containers come from `MaterialTheme.colorScheme`
+  so dynamic color and the `#ED5564` seed flow through. Three chapters map to the M3 roles:
+  songs = primary, albums = secondary, artists = tertiary (`WrappedChapter` in
+  `components/WrappedComponents.kt`). Top-item hero accents use `rememberArtworkColorScheme`
+  (house component) for a per-artist/album/song tonal container. Background = `surface`.
+- **Shape**: expressive shape vocabulary only — page containers 28dp, hero art 24dp,
+  list art 12dp, artists `CircleShape`, hero badge `MaterialShapes.Sunny`, intro logo
+  `MaterialShapes.Cookie9Sided`, share-card watermark `Cookie9Sided`, buttons via
+  `ButtonDefaults.shapes()` (default expressive morph), icon buttons via `IconButtonDefaults.shapes()`.
+- **Type**: theme typography only (`displayLargeEmphasized` with tabular figures,
+  `headlineMediumEmphasized`/`headlineSmall`, `titleMediumEmphasized`, `bodyLarge`, `labelLargeEmphasized`).
+  No per-page font download, no raw `sp`, no heavy weights, no tracked caps.
+- **Motion**: the theme's `MotionScheme.expressive()` drives component motion; page
+  transitions use one shared 520ms tween and a subtle scale/alpha via `graphicsLayer`
+  (skipped when reduced motion is on). Auto-advance timer falls back to a plain 5s delay
+  with no animation under reduced motion. No count-up animation. No blobs, no blur.
+- **Layout**: shared `WrappedBackground` (a `Surface`) and `WrappedPage` (scrollable,
+  `heightIn(min = maxHeight)`, 24dp gutters, 8dp grid, top inset for chrome) so large text
+  and small screens never clip. Shared `WrappedStatPage`, `WrappedHeroPage`,
+  `WrappedRankListPage` replace 12 hand-rolled pages.
+- **Chrome**: story progress bars + year chip + 48dp `FilledTonalIconButton`s (mute/close)
+  with string resources for labels; tap zones and pause-on-press kept.
+- **States**: load error with retry (`loadFailed` + `wrapped_load_failed_*`), playlist
+  creation failure message and retry (`PlaylistCreationState.Failed`), share failure toast.
+- **Data safety**: `WrappedManager` index fixes (`drop(5)`, `drop(2).take(3)`) and a
+  `played` try/catch around the load so short histories show no-data instead of crashing.
+- **Kept handlers** (unslop wiring): tap zones, mute toggle, close, share, conclusion close,
+  create playlist, intro next.
+
+## Files
+
+- Rewritten: `WrappedScreen.kt`, `WrappedState.kt`, `WrappedManager.kt`,
+  `components/WrappedBackground.kt`, `components/WrappedAtmCard.kt`,
+  `pages/{ConclusionPage,PlaylistPage,WrappedIntro,WrappedMinutesScreen,WrappedMinutesTease,
+  WrappedTotalSongsScreen,WrappedTotalArtistsScreen,WrappedTopSongScreen,WrappedTopArtistScreen,
+  WrappedTop5SongsScreen,WrappedTop5ArtistsScreen,AlbumPages}.kt`
+- New: `components/WrappedComponents.kt`
+- Deleted (unused after the rewrite; the house `ui/component/AutoResizeText.kt` remains the single
+  auto-sizing text helper): `components/AnimatedBackground.kt`,
+  `components/AnimatedDecorativeElement.kt`, `components/AutoResizingText.kt`
+- Strings (`values/vivi_strings.xml`): fixed copy + 5 new keys (`wrapped_minutes_value`,
+  `wrapped_playlist_failed`, `wrapped_share_failed`, `wrapped_load_failed_title`,
+  `wrapped_load_failed_body`).
+
+## Verification (human / CI)
+
+1. Build passes (no local Gradle build in this session).
+2. Walk all 14 Wrapped pages in dark + light and dynamic color; confirm top item, minutes,
+   share card, playlist creation, mute and close.
+3. Reduced motion on: page changes do not scale/auto-animate; stories still advance.
+4. Large font 200% and narrow screens: no clipped numerals or buttons.
+5. Short history (≤6 songs): no crash, "No data" shown where appropriate.

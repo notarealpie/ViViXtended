@@ -5,7 +5,6 @@
 
 package com.music.vivi.ui.screens.wrapped.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,20 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
 import com.music.vivi.ui.screens.wrapped.WrappedState
-import com.music.vivi.constants.AppFont
-import com.music.vivi.ui.theme.rememberDownloadedOrDefaultFont
 
 @Composable
 fun WrappedAtmCard(
@@ -54,7 +47,6 @@ fun WrappedAtmCard(
     modifier: Modifier = Modifier
 ) {
     val cookie9 = MaterialShapes.Cookie9Sided.toShape()
-    val wrappedFont = rememberDownloadedOrDefaultFont(AppFont.OUTFIT)
     val noData = stringResource(R.string.wrapped_no_data)
     val topArtistName = state.topArtists.firstOrNull()?.artist?.name ?: noData
     val topAlbumTitle = state.topAlbum?.title ?: noData
@@ -70,31 +62,18 @@ fun WrappedAtmCard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1.586f),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-        color = Color(0xFF0F172A)
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF0F172A),
-                            Color(0xFF1E293B),
-                            Color(0xFF0F172A)
-                        )
-                    )
-                )
-        ) {
-            // Subtle expressive watermark in the corner
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 36.dp, y = 36.dp)
                     .size(160.dp)
                     .clip(cookie9)
-                    .background(Color(0xFF38BDF8).copy(alpha = 0.08f))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
             )
 
             Column(
@@ -103,7 +82,6 @@ fun WrappedAtmCard(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top Header: small app icon + app name on left, year pill on right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -120,39 +98,31 @@ fun WrappedAtmCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.wrapped_intro_title),
-                            fontFamily = wrappedFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = Color.White
+                            style = MaterialTheme.typography.titleMediumEmphasized
                         )
                     }
 
                     Surface(
                         shape = CircleShape,
-                        color = Color(0xFF38BDF8)
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ) {
                         Text(
-                            text = "${WrappedConstants.YEAR} WRAPPED",
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = wrappedFont,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF090D16),
-                                letterSpacing = 0.8.sp
-                            )
+                            text = "${WrappedConstants.YEAR}",
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelLargeEmphasized
                         )
                     }
                 }
 
-                // Middle: Scannable QR Code + Total Listen
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        modifier = Modifier.size(56.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color.White
+                        modifier = Modifier.size(60.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface
                     ) {
                         Image(
                             painter = painterResource(id = qrCodeRes),
@@ -167,24 +137,20 @@ fun WrappedAtmCard(
                     Column {
                         Text(
                             text = stringResource(R.string.wrapped_card_listen_time),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color.White.copy(alpha = 0.65f),
-                                letterSpacing = 1.sp
-                            )
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${state.totalMinutes} MINS",
-                            fontFamily = wrappedFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp,
-                            color = Color.White,
+                            text = stringResource(R.string.wrapped_minutes_value, state.totalMinutes),
+                            style = MaterialTheme.typography.headlineSmallEmphasized.copy(
+                                fontFeatureSettings = "tnum"
+                            ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                // Bottom Row: Top Artist + Top Album
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -192,18 +158,13 @@ fun WrappedAtmCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.wrapped_card_top_artist),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color.White.copy(alpha = 0.6f),
-                                letterSpacing = 0.8.sp
-                            )
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = topArtistName,
-                            fontFamily = wrappedFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -212,18 +173,13 @@ fun WrappedAtmCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.wrapped_card_top_album),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color.White.copy(alpha = 0.6f),
-                                letterSpacing = 0.8.sp
-                            )
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = topAlbumTitle,
-                            fontFamily = wrappedFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -233,4 +189,3 @@ fun WrappedAtmCard(
         }
     }
 }
-

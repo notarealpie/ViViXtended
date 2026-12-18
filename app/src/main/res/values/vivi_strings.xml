@@ -556,14 +556,14 @@
     <string name="wrapped_total_albums_subtitle">unique albums</string>
     <string name="wrapped_top_album_title">Your top album is</string>
     <string name="wrapped_playlist_ready">Your personal playlist is ready</string>
-    <string name="wrapped_top_5_albums_title">Your top 5 album</string>
+    <string name="wrapped_top_5_albums_title">Your top 5 albums</string>
     <string name="wrapped_album_listening_time">You\'ve listened to this album for %d minutes</string>
     <string name="wrapped_album_listening_time_minutes">%d minutes</string>
     <string name="wrapped_no_data">No data</string>
-    <string name="wrapped_top_5_artists_title">Your top artist\nof the year</string>
+    <string name="wrapped_top_5_artists_title">Your top 5 artists</string>
     <string name="wrapped_artist_image_content_description">Artist image</string>
     <string name="wrapped_artist_listening_time">%d minutes</string>
-    <string name="wrapped_top_5_songs_title">Your top songs\nof the year</string>
+    <string name="wrapped_top_5_songs_title">Your top 5 songs</string>
     <string name="wrapped_top_song_album_art_content_description">Album art</string>
     <string name="wrapped_top_artist_title">Your top artist of the year is</string>
     <string name="wrapped_top_artist_image_content_description">Top artist image</string>
@@ -575,8 +575,8 @@
     <string name="wrapped_total_songs_title">You listened to</string>
     <string name="wrapped_total_songs_subtitle">unique songs</string>
     <string name="wrapped_intro_title">ViViX</string>
-    <string name="wrapped_intro_subtitle">it\'s time to see what you\'ve been listening to</string>
-    <string name="wrapped_intro_button">let\'s go!</string>
+    <string name="wrapped_intro_subtitle">See what you listened to this year.</string>
+    <string name="wrapped_intro_button">Start</string>
     <string name="wrapped_end_thanks">Thanks for listening with ViViX!</string>
     <string name="wrapped_end_create_playlist">Create Your Wrapped Playlist</string>
     <string name="wrapped_end_creating_playlist">Creating...</string>
@@ -592,9 +592,14 @@
     <string name="wrapped_create_playlist">Create playlist</string>
     <string name="wrapped_playlist_saved">Playlist saved</string>
     <string name="wrapped_share_card">Share card</string>
-    <string name="wrapped_card_listen_time">TOTAL LISTEN</string>
-    <string name="wrapped_card_top_artist">TOP ARTIST</string>
-    <string name="wrapped_card_top_album">TOP ALBUM</string>
+    <string name="wrapped_card_listen_time">Total listening time</string>
+    <string name="wrapped_card_top_artist">Top artist</string>
+    <string name="wrapped_card_top_album">Top album</string>
+    <string name="wrapped_minutes_value">%d minutes</string>
+    <string name="wrapped_playlist_failed">Couldn\'t create the playlist. Try again.</string>
+    <string name="wrapped_share_failed">Couldn\'t create the share image. Try again.</string>
+    <string name="wrapped_load_failed_title">Couldn\'t load your Wrapped</string>
+    <string name="wrapped_load_failed_body">Your listening history couldn\'t be read just now.</string>
 
     <!-- Equalizer UI -->
     <plurals name="profiles_count">
