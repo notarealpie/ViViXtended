@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "targets": [
+    "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedAudioService.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedAudioService.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedConstants.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedConstants.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedData.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedData.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedEntryPoint.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedEntryPoint.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedManager.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedManager.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedScreen.kt",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onTap offset",
+      "line": 278,
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedScreen.kt"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick audioService.toggleMute",
+      "line": 416,
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedScreen.kt"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 435,
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedScreen.kt"
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedState.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedState.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedViewModel.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/WrappedViewModel.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/AnimatedBackground.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/AnimatedBackground.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/AnimatedDecorativeElement.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/AnimatedDecorativeElement.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/AutoResizingText.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/AutoResizingText.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/WrappedAtmCard.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/WrappedAtmCard.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/WrappedBackground.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/components/WrappedBackground.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/AlbumPages.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/AlbumPages.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/ConclusionPage.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/ConclusionPage.kt",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick scope.launch",
+      "line": 146,
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/ConclusionPage.kt"
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onClose",
+      "line": 171,
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/ConclusionPage.kt"
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/PlaylistPage.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/PlaylistPage.kt",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick manager.createPlaylist",
+      "line": 133,
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/PlaylistPage.kt"
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedIntro.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedIntro.kt",
+      "line": 1
+    },
+    {
+      "kind": "handler",
+      "value": "onClick onNext",
+      "line": 192,
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedIntro.kt"
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedMinutesScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedMinutesScreen.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedMinutesTease.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedMinutesTease.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTop5ArtistsScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTop5ArtistsScreen.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTop5SongsScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTop5SongsScreen.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTopArtistScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTopArtistScreen.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTopSongScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTopSongScreen.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTotalArtistsScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTotalArtistsScreen.kt",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTotalSongsScreen.kt",
+      "file": "app/src/main/kotlin/com/music/vivi/ui/screens/wrapped/pages/WrappedTotalSongsScreen.kt",
+      "line": 1
+    }
+  ]
+}
