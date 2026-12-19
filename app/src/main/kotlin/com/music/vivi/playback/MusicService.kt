@@ -7,6 +7,7 @@
 
 package com.music.vivi.playback
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -84,12 +85,14 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
+import com.music.innertube.SmartDns
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.pages.RadioChip
 import com.music.lastfm.LastFM
 import com.music.lastfm.models.PendingFavorite
+import com.music.listenbrainz.ListenBrainz
 import com.music.vivi.MainActivity
 import com.music.vivi.R
 import com.music.vivi.constants.AudioNormalizationKey
@@ -124,6 +127,7 @@ import com.music.vivi.constants.DiscordTokenKey
 import com.music.vivi.constants.DiscordUseDetailsKey
 import com.music.vivi.constants.EnableDiscordRPCKey
 import com.music.vivi.constants.EnableLastFMScrobblingKey
+import com.music.vivi.constants.EnableListenBrainzScrobblingKey
 import com.music.vivi.constants.DataSyncIdKey
 import com.music.vivi.constants.HideExplicitKey
 import com.music.vivi.constants.HideVideoSongsKey
@@ -925,6 +929,7 @@ class MusicService :
             connectivityObserver.networkStatus.collect { isConnected ->
                 isNetworkConnected.value = isConnected
                 if (isConnected) {
+                    SmartDns.reset()
                     youtubePlaybackReporter?.notifyEnvironmentChanged()
                 }
                 if (isConnected && waitingForNetworkConnection.value) {
@@ -964,6 +969,10 @@ class MusicService :
                             if (successes.isNotEmpty()) {
                                 FavoriteCache.remove(this@MusicService, successes)
                             }
+                        }
+
+                        if (!ListenBrainz.token.isNullOrBlank()) {
+                            ListenBrainz.flushPending(filesDir)
                         }
                     }
                 }
@@ -1335,7 +1344,7 @@ class MusicService :
             }
 
         dataStore.data
-            .map { it[EnableLastFMScrobblingKey] ?: false }
+            .map { (it[EnableLastFMScrobblingKey] ?: false) || (it[EnableListenBrainzScrobblingKey] ?: false) }
             .debounce(300)
             .distinctUntilChanged()
             .collect(scope) { enabled ->
@@ -1348,7 +1357,8 @@ class MusicService :
                         scope = scope,
                         minSongDuration = minSongDuration,
                         scrobbleDelayPercent = delayPercent,
-                        scrobbleDelaySeconds = delaySeconds
+                        scrobbleDelaySeconds = delaySeconds,
+                        isSongLiked = { id -> database.song(id).first()?.song?.liked == true }
                     )
                     scrobbleManager?.useNowPlaying = dataStore.get(LastFMUseNowPlaying, false)
                 } else if (!enabled && scrobbleManager != null) {
@@ -2461,15 +2471,18 @@ class MusicService :
                 }
                 prevList.reverse() // preserve original forward order
 
-                val existingOrder = (prevList + orderAfter).filter { it != currentIndex && it !in newIndices }
-
-                // Build new shuffle order: current -> newly inserted (in insertion order) -> rest
+                // Build new shuffle order: played -> current -> newly inserted -> remaining
                 val nextBlock = (insertIndex until (insertIndex + items.size)).toList()
                 val finalOrder = IntArray(size)
                 var pos = 0
+                prevList
+                    .filter { it !in newIndices }
+                    .forEach { if (it in 0 until size) finalOrder[pos++] = it }
                 finalOrder[pos++] = currentIndex
                 nextBlock.forEach { if (it in 0 until size) finalOrder[pos++] = it }
-                existingOrder.forEach { if (pos < size) finalOrder[pos++] = it }
+                orderAfter
+                    .filter { it !in newIndices }
+                    .forEach { if (pos < size) finalOrder[pos++] = it }
 
                 // Fill any missing indices (safety) to ensure a full permutation
                 if (pos < size) {
@@ -3362,7 +3375,7 @@ class MusicService :
             } else {
                 stopWidgetUpdates()
             }
-            if (!player.isPlaying && !events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+            if (!player.isPlaying && !isCrossfading && !events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 scope.launch {
                     try {
                         discordRpc?.close()
@@ -3414,6 +3427,8 @@ class MusicService :
             val totalCount = player.mediaItemCount
 
             applyShuffleOrder(currentIndex, totalCount, shufflePlaylistFirst)
+        } else if (player.mediaItemCount > 1) {
+            reorderQueueAfterShuffleDisable()
         }
 
         // Save shuffle mode to preferences
@@ -3483,6 +3498,28 @@ class MusicService :
         }
 
         return (before + currentIndex + after).toIntArray()
+    }
+
+    /**
+     * Moves previously-played shuffled items and the current item to the front of the timeline
+     * when shuffle is disabled so unlistened songs stay queued after the current track.
+     */
+    private fun reorderQueueAfterShuffleDisable() {
+        val shuffleOrder = getCurrentShuffleOrderIndices(player) ?: return
+        val currentIndex = player.currentMediaItemIndex
+        val currentPosInShuffle = shuffleOrder.indexOf(currentIndex)
+        if (currentPosInShuffle <= 0) return
+
+        val playedAndCurrent = shuffleOrder.sliceArray(0..currentPosInShuffle)
+        val tracking = MutableList(player.mediaItemCount) { it }
+        for (dest in playedAndCurrent.indices) {
+            val originalIdx = playedAndCurrent[dest]
+            val currentPos = tracking.indexOf(originalIdx)
+            if (currentPos != -1 && currentPos != dest) {
+                player.moveMediaItem(currentPos, dest)
+                tracking.add(dest, tracking.removeAt(currentPos))
+            }
+        }
     }
 
     /**
@@ -4072,7 +4109,7 @@ class MusicService :
                                             return when (this@MusicService.ipVersion) {
                                                 IpVersion.IPV4 -> addresses.filter { it is Inet4Address }.ifEmpty { addresses }
                                                 IpVersion.IPV6 -> addresses.filter { it is Inet6Address }.ifEmpty { addresses }
-                                                IpVersion.AUTO -> addresses
+                                                IpVersion.AUTO -> SmartDns.resolveAuto(hostname, addresses)
                                             }
                                         }
                                     })
@@ -4619,6 +4656,33 @@ class MusicService :
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
 
+    override fun onUpdateNotification(
+        session: MediaSession,
+        startInForegroundRequired: Boolean,
+    ) {
+        try {
+            super.onUpdateNotification(session, startInForegroundRequired)
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is ForegroundServiceStartNotAllowedException
+            ) {
+                Timber.tag(TAG).w(
+                    e,
+                    "Foreground service start not allowed from background; falling back to non-foreground notification"
+                )
+                if (startInForegroundRequired) {
+                    runCatching {
+                        super.onUpdateNotification(session, false)
+                    }.onFailure { fallbackError ->
+                        Timber.tag(TAG).w(fallbackError, "Fallback notification update failed")
+                    }
+                }
+            } else {
+                throw e
+            }
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
@@ -4828,7 +4892,7 @@ class MusicService :
         // Preserve player state before creating the secondary player
         // Use runBlocking to ensure we get the correct state from DataStore
         val savedRepeatMode = runBlocking { dataStore.get(RepeatModeKey, REPEAT_MODE_OFF) }
-        val savedShuffleEnabled = runBlocking { dataStore.get(ShuffleModeKey, false) }
+        val savedShuffleEnabled = player.shuffleModeEnabled
 
         val targetIndex = when {
             // Manual "previous" skip: crossfade back into the previous track.
@@ -4983,7 +5047,7 @@ class MusicService :
         if (targetIndex < 0 || targetIndex >= player.mediaItemCount) return
 
         val savedRepeatMode = runBlocking { dataStore.get(RepeatModeKey, REPEAT_MODE_OFF) }
-        val savedShuffleEnabled = runBlocking { dataStore.get(ShuffleModeKey, false) }
+        val savedShuffleEnabled = player.shuffleModeEnabled
 
         secondaryPlayer = createExoPlayer()
         val secPlayer = secondaryPlayer!!
@@ -5363,6 +5427,13 @@ class MusicService :
         scrobbleManager?.onSongStop()
         if (player.playWhenReady && player.playbackState == Player.STATE_READY) {
             scrobbleManager?.onSongStart(player.currentMetadata, duration = player.duration)
+            incomingMeta?.id?.let { mediaId ->
+                scope.launch {
+                    database.song(mediaId).first()?.let { song ->
+                        updateDiscordRPC(song)
+                    }
+                }
+            }
         }
         if (player.isPlaying) {
             sampleCurrentPlayback()

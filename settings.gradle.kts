@@ -1,6 +1,17 @@
 @file:Suppress("UnstableApiUsage")
 
 pluginManagement {
+    // AGP 9.1.1 bundles R8 9.1.x, which predates Kotlin 2.5 metadata.
+    // Override R8 to 9.6.3 (matches AGP 9.6 / Kotlin 2.5.0) while keeping major version 9.
+    buildscript {
+        repositories {
+            google()
+            mavenCentral()
+        }
+        dependencies {
+            classpath("com.android.tools:r8:9.6.3")
+        }
+    }
     repositories {
         google()
         mavenCentral()

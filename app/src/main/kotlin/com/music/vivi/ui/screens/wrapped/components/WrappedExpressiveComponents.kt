@@ -7,7 +7,9 @@ package com.music.vivi.ui.screens.wrapped.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
@@ -51,6 +53,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +81,8 @@ object WrappedSpacing {
     val Xl = 32.dp
     val Xxl = 48.dp
 }
+
+internal val WrappedEmphasizedEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 private val WrappedMinutesSeed = Color(0xFFE11D48)
 private val WrappedSongsSeed = Color(0xFF22C55E)
@@ -172,15 +177,14 @@ fun WrappedStatCounterPage(
     subtitleContent: @Composable () -> Unit
 ) {
     val reducedMotion = rememberReducedMotion()
-    val motionScheme = MaterialTheme.motionScheme
     val animatedValue = remember { Animatable(0f) }
     val textMeasurer = rememberTextMeasurer()
     var revealed by remember { mutableStateOf(false) }
 
-    val countSpec = if (reducedMotion) snap() else motionScheme.slowEffectsSpec<Float>()
-    val enterSpatial = if (reducedMotion) snap() else motionScheme.slowSpatialSpec<IntOffset>()
-    val enterScale = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec<Float>()
-    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+    val countSpec = if (reducedMotion) snap<Float>() else tween(durationMillis = 850, easing = WrappedEmphasizedEasing)
+    val enterSpatial = if (reducedMotion) snap<IntOffset>() else tween(durationMillis = 360, easing = WrappedEmphasizedEasing)
+    val enterScale = if (reducedMotion) snap<Float>() else tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
+    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 280, easing = WrappedEmphasizedEasing)
 
     LaunchedEffect(isVisible, value, reducedMotion) {
         if (isVisible) {
@@ -199,7 +203,7 @@ fun WrappedStatCounterPage(
     WrappedPageContainer {
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.72f, animationSpec = enterScale)
+            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.88f, animationSpec = enterScale)
         ) {
             Box(
                 modifier = Modifier
@@ -221,7 +225,7 @@ fun WrappedStatCounterPage(
 
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -24 }
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -16 }
         ) {
             titleContent()
         }
@@ -230,9 +234,10 @@ fun WrappedStatCounterPage(
 
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.88f, animationSpec = enterScale)
+            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.94f, animationSpec = enterScale)
         ) {
-            val baseStyle = MaterialTheme.typography.displayLargeEmphasized.copy(
+            val baseStyle = MaterialTheme.typography.displayLarge.copy(
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center,
                 fontFeatureSettings = "tnum"
@@ -244,13 +249,13 @@ fun WrappedStatCounterPage(
                 val maxWidthPx = constraints.maxWidth
                 val textStyle = remember(value, maxWidthPx, baseStyle) {
                     val finalText = value.toString()
-                    var style = baseStyle.copy(fontSize = 112.sp, letterSpacing = (-3).sp)
+                    var style = baseStyle.copy(fontSize = 72.sp, letterSpacing = (-2).sp)
                     var measuredWidth = textMeasurer.measure(finalText, style).size.width
                     while (measuredWidth > maxWidthPx && style.fontSize > 36.sp) {
                         style = style.copy(fontSize = style.fontSize * 0.92f)
                         measuredWidth = textMeasurer.measure(finalText, style).size.width
                     }
-                    style.copy(lineHeight = style.fontSize * 1.02f)
+                    style.copy(lineHeight = style.fontSize * 1.04f)
                 }
                 val displayValue = animatedValue.value.roundToLong().coerceIn(0L, value.coerceAtLeast(0L))
                 Text(
@@ -266,7 +271,7 @@ fun WrappedStatCounterPage(
 
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
         ) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
@@ -298,12 +303,11 @@ fun WrappedSpotlightPage(
     isVisible: Boolean
 ) {
     val reducedMotion = rememberReducedMotion()
-    val motionScheme = MaterialTheme.motionScheme
     var revealed by remember { mutableStateOf(false) }
 
-    val enterSpatial = if (reducedMotion) snap() else motionScheme.slowSpatialSpec<IntOffset>()
-    val enterScale = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec<Float>()
-    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+    val enterSpatial = if (reducedMotion) snap<IntOffset>() else tween(durationMillis = 360, easing = WrappedEmphasizedEasing)
+    val enterScale = if (reducedMotion) snap<Float>() else tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
+    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 280, easing = WrappedEmphasizedEasing)
 
     LaunchedEffect(isVisible) {
         if (isVisible) {
@@ -314,11 +318,12 @@ fun WrappedSpotlightPage(
     WrappedPageContainer {
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -24 }
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -16 }
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmallEmphasized.copy(
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -329,7 +334,7 @@ fun WrappedSpotlightPage(
 
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.86f, animationSpec = enterScale)
+            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.92f, animationSpec = enterScale)
         ) {
             Box(contentAlignment = Alignment.TopEnd) {
                 Box(
@@ -364,7 +369,8 @@ fun WrappedSpotlightPage(
                 ) {
                     Text(
                         text = "#1",
-                        style = MaterialTheme.typography.titleMediumEmphasized.copy(
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             fontFeatureSettings = "tnum"
                         )
@@ -377,7 +383,7 @@ fun WrappedSpotlightPage(
 
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -391,7 +397,9 @@ fun WrappedSpotlightPage(
                 ) {
                     Text(
                         text = heading,
-                        style = MaterialTheme.typography.headlineSmallEmphasized.copy(
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp,
                             textAlign = TextAlign.Center
                         ),
                         maxLines = 2,
@@ -400,8 +408,9 @@ fun WrappedSpotlightPage(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = detail,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.84f),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                             textAlign = TextAlign.Center
                         )
                     )
@@ -430,12 +439,11 @@ fun WrappedTop5Page(
     isVisible: Boolean
 ) {
     val reducedMotion = rememberReducedMotion()
-    val motionScheme = MaterialTheme.motionScheme
     var revealed by remember { mutableStateOf(false) }
     var visibleCount by remember { mutableStateOf(0) }
 
-    val enterSpatial = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec<IntOffset>()
-    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+    val enterSpatial = if (reducedMotion) snap<IntOffset>() else tween(durationMillis = 320, easing = WrappedEmphasizedEasing)
+    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 250, easing = WrappedEmphasizedEasing)
 
     LaunchedEffect(isVisible, items.size, reducedMotion) {
         if (isVisible) {
@@ -446,7 +454,7 @@ fun WrappedTop5Page(
                 for (i in 1..items.size) {
                     if (visibleCount < i) {
                         visibleCount = i
-                        delay(70)
+                        delay(45)
                     }
                 }
             }
@@ -456,11 +464,13 @@ fun WrappedTop5Page(
     WrappedPageContainer {
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -24 }
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -16 }
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
@@ -478,7 +488,10 @@ fun WrappedTop5Page(
             ) {
                 Text(
                     text = stringResource(R.string.wrapped_no_data),
-                    style = MaterialTheme.typography.titleMediumEmphasized.copy(textAlign = TextAlign.Center),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    ),
                     modifier = Modifier.padding(WrappedSpacing.Lg)
                 )
             }
@@ -491,7 +504,7 @@ fun WrappedTop5Page(
         Column(modifier = Modifier.fillMaxWidth()) {
             AnimatedVisibility(
                 visible = visibleCount >= 1,
-                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
+                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
             ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -514,7 +527,8 @@ fun WrappedTop5Page(
                         ) {
                             Text(
                                 text = "#1",
-                                style = MaterialTheme.typography.labelLargeEmphasized.copy(
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     fontFeatureSettings = "tnum"
                                 )
@@ -534,13 +548,13 @@ fun WrappedTop5Page(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = firstItem.title,
-                                style = MaterialTheme.typography.titleMediumEmphasized,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = firstItem.subtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(
+                                style = MaterialTheme.typography.bodyMedium.copy(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                 ),
                                 maxLines = 1,
@@ -562,60 +576,61 @@ fun WrappedTop5Page(
                         key(item.key) {
                             val rank = idx + 2
                             AnimatedVisibility(
-                            visible = visibleCount >= rank,
-                            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 24 }
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = wrappedGroupItemShape(idx, remaining.size),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface
+                                visible = visibleCount >= rank,
+                                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 14 }
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = WrappedSpacing.Md, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = wrappedGroupItemShape(idx, remaining.size),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
                                 ) {
-                                    Text(
-                                        text = "$rank",
-                                        style = MaterialTheme.typography.titleLargeEmphasized.copy(
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        modifier = Modifier.width(40.dp),
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    WrappedThumbnail(
-                                        imageUrl = item.imageUrl,
-                                        contentDescription = item.imageContentDescription,
-                                        shape = artworkShape,
-                                        fallbackIconRes = fallbackIconRes,
-                                        size = 48.dp,
-                                        placeholderContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        placeholderIconTint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.width(14.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = WrappedSpacing.Md, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
-                                            text = item.title,
-                                            style = MaterialTheme.typography.titleSmallEmphasized,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = item.subtitle,
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "$rank",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontFeatureSettings = "tnum"
                                             ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            modifier = Modifier.width(36.dp),
+                                            textAlign = TextAlign.Center
                                         )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        WrappedThumbnail(
+                                            imageUrl = item.imageUrl,
+                                            contentDescription = item.imageContentDescription,
+                                            shape = artworkShape,
+                                            fallbackIconRes = fallbackIconRes,
+                                            size = 48.dp,
+                                            placeholderContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            placeholderIconTint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.title,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = item.subtitle,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
                         }
                     }
                 }

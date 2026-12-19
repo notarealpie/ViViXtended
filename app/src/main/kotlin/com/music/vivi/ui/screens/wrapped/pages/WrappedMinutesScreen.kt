@@ -37,7 +37,8 @@ fun WrappedMinutesScreen(
         titleContent = {
             FormattedText(
                 text = messagePair?.tease.orEmpty(),
-                style = MaterialTheme.typography.headlineSmallEmphasized.copy(
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -62,7 +63,8 @@ fun FormattedText(text: String, modifier: Modifier = Modifier, style: TextStyle)
         var isBold = false
         for (part in parts) {
             if (part == "**") isBold = !isBold
-            else withStyle(SpanStyle(fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal)) { append(part) }
+            else if (isBold) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) }
+            else append(part)
         }
     }
     Text(annotatedString, modifier, style = style)

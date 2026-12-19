@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import com.music.vivi.BuildConfig
 import com.music.vivi.R
 import com.music.vivi.constants.EnableNotificationsKey
 import com.music.vivi.utils.dataStore
@@ -45,7 +46,12 @@ object UpdateNotificationHelper {
         val apkUrl = if (versionName.contains("nightly", ignoreCase = true)) {
             AppRepository.NIGHTLY_DOWNLOAD_URL
         } else {
-            AppRepository.releaseDownloadUrl(versionName, "vivi.apk")
+            val targetApkName = if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) {
+                "izzydroid-universal-foss-release.apk"
+            } else {
+                "vivi.apk"
+            }
+            AppRepository.releaseDownloadUrl(versionName, targetApkName)
         }
         val intent = Intent(Intent.ACTION_VIEW, apkUrl.toUri())
 

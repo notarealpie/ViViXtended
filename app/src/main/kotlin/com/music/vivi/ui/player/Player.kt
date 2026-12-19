@@ -5100,7 +5100,7 @@ fun InlineQueueView(
 
     var previousWindowIndex by remember { mutableIntStateOf(currentWindowIndex) }
 
-    LaunchedEffect(currentWindowIndex) {
+    LaunchedEffect(mutableQueueWindows, currentWindowIndex) {
         if (currentWindowIndex != -1 && currentWindowIndex != previousWindowIndex) {
             previousWindowIndex = currentWindowIndex
             if (currentWindowIndex in mutableQueueWindows.indices && !reorderableState.isAnyItemDragging) {
@@ -5140,8 +5140,10 @@ fun InlineQueueView(
             onClick = {
                 val next = !shuffleModeEnabled
                 playerConnection.player.shuffleModeEnabled = next
-                coroutineScope.launch {
-                    lazyListState.animateScrollToItem(0)
+                if (next) {
+                    coroutineScope.launch {
+                        lazyListState.animateScrollToItem(0)
+                    }
                 }
             }
         ),

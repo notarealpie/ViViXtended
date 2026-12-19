@@ -41,20 +41,26 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
             Timber.tag("UpdateDownloadWorker").e(e, "Failed to perform auto backup before update")
         }
 
+        val tempFiles = mutableListOf<File>()
+        var connection: HttpURLConnection? = null
         try {
             val url = URL(apkUrl)
-            val connection = url.openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 15000
-            connection.readTimeout = 15000
-            connection.connect()
+            connection = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "ViViX-Updater")
+                setRequestProperty("Accept", "application/octet-stream")
+                connect()
+            }
 
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+            if (connection.responseCode !in 200..299) {
+                Timber.tag("UpdateDownloadWorker").e("Download HTTP error: ${connection.responseCode}")
                 return@withContext Result.failure()
             }
 
-            val fileLength = connection.contentLength
-            val inputStream = connection.inputStream
+            val fileLength = connection.contentLengthLong
 
             val downloadDir = File(
                 context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
@@ -64,49 +70,54 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                 downloadDir.mkdirs()
             }
 
+            val safeVersion = version.replace(Regex("[^A-Za-z0-9._-]"), "_")
             val isZip = apkUrl.contains("nightly.link") || apkUrl.endsWith(".zip")
-            val downloadFile = if (isZip) File(downloadDir, "vivi_temp.zip") else File(downloadDir, "vivi.apk")
-            val outputStream = FileOutputStream(downloadFile)
-
+            val targetApkFile = File(downloadDir, "ViViX-$safeVersion.apk")
+            val downloadPartFile = File(downloadDir, if (isZip) "ViViX-$safeVersion.zip.part" else "ViViX-$safeVersion.apk.part")
+            tempFiles.add(downloadPartFile)
             val buffer = ByteArray(8192)
             var bytesRead: Int
             var totalBytesRead: Long = 0
+            var lastProgress = -1
 
-            while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                if (isStopped) {
-                    outputStream.close()
-                    inputStream.close()
-                    connection.disconnect()
-                    if (downloadFile.exists()) {
-                        downloadFile.delete()
+            connection.inputStream.use { inputStream ->
+                FileOutputStream(downloadPartFile).use { outputStream ->
+                    while (inputStream.read(buffer).also { bytesRead = it } != -1) {
+                        if (isStopped) {
+                            downloadPartFile.delete()
+                            return@withContext Result.retry()
+                        }
+
+                        outputStream.write(buffer, 0, bytesRead)
+                        totalBytesRead += bytesRead
+
+                        if (fileLength > 0) {
+                            val progress = (totalBytesRead.toFloat() / fileLength.toFloat() * 100).toInt().coerceIn(0, 100)
+                            if (progress != lastProgress) {
+                                lastProgress = progress
+                                setProgress(workDataOf("progress" to progress / 100f))
+                            }
+                        }
                     }
-                    return@withContext Result.retry()
-                }
-
-                outputStream.write(buffer, 0, bytesRead)
-                totalBytesRead += bytesRead
-
-                if (fileLength > 0) {
-                    val progress = (totalBytesRead.toFloat() / fileLength.toFloat() * 100).toInt()
-                    // Update WorkManager progress for UI observation
-                    setProgress(workDataOf("progress" to progress.toFloat() / 100f))
+                    outputStream.flush()
                 }
             }
 
-            outputStream.flush()
-            outputStream.close()
-            inputStream.close()
-            connection.disconnect()
+            if (downloadPartFile.length() <= 0L) {
+                downloadPartFile.delete()
+                return@withContext Result.failure()
+            }
 
             val finalFile = if (isZip) {
-                val targetApkFile = File(downloadDir, "vivi.apk")
+                val extractedPartFile = File(downloadDir, "ViViX-$safeVersion.apk.part")
+                tempFiles.add(extractedPartFile)
                 var extracted = false
                 try {
-                    ZipInputStream(downloadFile.inputStream()).use { zis ->
+                    ZipInputStream(downloadPartFile.inputStream()).use { zis ->
                         var entry = zis.nextEntry
                         while (entry != null) {
                             if (!entry.isDirectory && entry.name.endsWith(".apk")) {
-                                FileOutputStream(targetApkFile).use { fos ->
+                                FileOutputStream(extractedPartFile).use { fos ->
                                     zis.copyTo(fos)
                                 }
                                 extracted = true
@@ -116,21 +127,29 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
                         }
                     }
                 } catch (e: Exception) {
-                    if (downloadFile.exists()) downloadFile.delete()
                     Timber.tag("UpdateDownloadWorker").e(e, "Failed to extract zip file")
                     return@withContext Result.failure()
                 } finally {
-                    if (downloadFile.exists()) {
-                        downloadFile.delete()
-                    }
+                    downloadPartFile.delete()
                 }
-                if (!extracted) {
+                if (!extracted || extractedPartFile.length() <= 0L) {
+                    extractedPartFile.delete()
                     Timber.tag("UpdateDownloadWorker").e("Could not find APK in zip")
                     return@withContext Result.failure()
                 }
+                if (targetApkFile.exists()) targetApkFile.delete()
+                if (!extractedPartFile.renameTo(targetApkFile)) {
+                    extractedPartFile.copyTo(targetApkFile, overwrite = true)
+                    extractedPartFile.delete()
+                }
                 targetApkFile
             } else {
-                downloadFile
+                if (targetApkFile.exists()) targetApkFile.delete()
+                if (!downloadPartFile.renameTo(targetApkFile)) {
+                    downloadPartFile.copyTo(targetApkFile, overwrite = true)
+                    downloadPartFile.delete()
+                }
+                targetApkFile
             }
 
             if (version.startsWith("nightly-r")) {
@@ -144,8 +163,11 @@ class UpdateDownloadWorker(private val context: Context, workerParams: WorkerPar
 
             Result.success(workDataOf("file_path" to finalFile.absolutePath))
         } catch (e: Exception) {
+            tempFiles.forEach { if (it.exists()) it.delete() }
             Timber.tag("UpdateDownloadWorker").e(e, "Download failed")
             Result.failure()
+        } finally {
+            connection?.disconnect()
         }
     }
 }

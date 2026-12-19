@@ -48,8 +48,8 @@ fun WrappedBackground(
     val reducedMotion = rememberReducedMotion()
     val isPureBlack = LocalPureBlack.current
     val baseColor = if (isPureBlack) Color.Black else MaterialTheme.colorScheme.surface
-    val dotColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
-    val colorSpec = if (reducedMotion) snap() else MaterialTheme.motionScheme.slowEffectsSpec<Color>()
+    val dotColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f)
+    val colorSpec = if (reducedMotion) snap() else tween<Color>(durationMillis = 520, easing = FastOutSlowInEasing)
 
     val animatedBase by animateColorAsState(
         targetValue = baseColor,
@@ -109,9 +109,15 @@ fun WrappedBackground(
     }
 
     val blobAlphaMultiplier = if (isPureBlack) 0.7f else 1f
-    val blob1Colors = listOf(animatedAccent.copy(alpha = 0.34f * blobAlphaMultiplier), Color.Transparent)
-    val blob2Colors = listOf(animatedSecondary.copy(alpha = 0.26f * blobAlphaMultiplier), Color.Transparent)
-    val blob3Colors = listOf(animatedAccent.copy(alpha = 0.16f * blobAlphaMultiplier), Color.Transparent)
+    val blob1Colors = remember(animatedAccent, blobAlphaMultiplier) {
+        listOf(animatedAccent.copy(alpha = 0.30f * blobAlphaMultiplier), Color.Transparent)
+    }
+    val blob2Colors = remember(animatedSecondary, blobAlphaMultiplier) {
+        listOf(animatedSecondary.copy(alpha = 0.22f * blobAlphaMultiplier), Color.Transparent)
+    }
+    val blob3Colors = remember(animatedAccent, blobAlphaMultiplier) {
+        listOf(animatedAccent.copy(alpha = 0.14f * blobAlphaMultiplier), Color.Transparent)
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -125,7 +131,7 @@ fun WrappedBackground(
         val dotPoints = remember(widthPx, heightPx) {
             val points = ArrayList<Offset>()
             if (widthPx > 0 && heightPx > 0) {
-                val dotSpacing = 30f
+                val dotSpacing = 36f
                 for (x in 0..(widthPx / dotSpacing).toInt()) {
                     for (y in 0..(heightPx / dotSpacing).toInt()) {
                         points.add(Offset(x * dotSpacing, y * dotSpacing))
@@ -135,12 +141,13 @@ fun WrappedBackground(
             points
         }
 
+        // Animated gradient blobs drawn separately so the dot grid is not re-uploaded every frame.
         Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
             val height = size.height
 
-            val b1X = width * 0.3f + sin(blob1Offset) * width * 0.2f
-            val b1Y = height * 0.2f + cos(blob1Offset) * height * 0.1f
+            val b1X = width * 0.3f + sin(blob1Offset) * width * 0.18f
+            val b1Y = height * 0.2f + cos(blob1Offset) * height * 0.08f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = blob1Colors,
@@ -151,8 +158,8 @@ fun WrappedBackground(
                 center = Offset(b1X, b1Y)
             )
 
-            val b2X = width * 0.7f + cos(blob2Offset) * width * 0.2f
-            val b2Y = height * 0.8f + sin(blob2Offset) * height * 0.1f
+            val b2X = width * 0.7f + cos(blob2Offset) * width * 0.18f
+            val b2Y = height * 0.8f + sin(blob2Offset) * height * 0.08f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = blob2Colors,
@@ -172,8 +179,10 @@ fun WrappedBackground(
                 radius = width * 0.6f,
                 center = Offset(width * 0.1f, height * 0.9f)
             )
+        }
 
-            if (dotPoints.isNotEmpty()) {
+        if (dotPoints.isNotEmpty()) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
                 drawPoints(
                     points = dotPoints,
                     pointMode = PointMode.Points,

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
@@ -54,13 +55,16 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.WrappedState
 import com.music.vivi.ui.screens.wrapped.components.WrappedAtmCard
+import com.music.vivi.ui.screens.wrapped.components.WrappedEmphasizedEasing
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
 import com.music.vivi.ui.utils.rememberReducedMotion
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +85,6 @@ fun ConclusionPage(
     val scope = rememberCoroutineScope()
     val graphicsLayer = rememberGraphicsLayer()
     val reducedMotion = rememberReducedMotion()
-    val motionScheme = MaterialTheme.motionScheme
 
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(isVisible) {
@@ -90,9 +93,9 @@ fun ConclusionPage(
         }
     }
 
-    val enterSpatial = if (reducedMotion) snap() else motionScheme.slowSpatialSpec<IntOffset>()
-    val enterScale = if (reducedMotion) snap() else motionScheme.slowSpatialSpec<Float>()
-    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+    val enterSpatial = if (reducedMotion) snap<IntOffset>() else tween(durationMillis = 360, easing = WrappedEmphasizedEasing)
+    val enterScale = if (reducedMotion) snap<Float>() else tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
+    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 280, easing = WrappedEmphasizedEasing)
     val actionShapes = ButtonDefaults.shapes(
         shape = CircleShape,
         pressedShape = RoundedCornerShape(16.dp)
@@ -120,12 +123,14 @@ fun ConclusionPage(
         ) {
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -24 }
+                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -16 }
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = stringResource(R.string.wrapped_thank_you),
-                        style = MaterialTheme.typography.headlineMediumEmphasized.copy(
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center
                         )
@@ -145,7 +150,7 @@ fun ConclusionPage(
 
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.9f, animationSpec = enterScale)
+                enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.95f, animationSpec = enterScale)
             ) {
                 Box(
                     modifier = Modifier.drawWithContent {
@@ -163,7 +168,7 @@ fun ConclusionPage(
 
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
+                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -197,7 +202,7 @@ fun ConclusionPage(
                         Spacer(Modifier.width(WrappedSpacing.Sm))
                         Text(
                             text = stringResource(R.string.wrapped_share_card),
-                            style = MaterialTheme.typography.titleSmallEmphasized
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
 
@@ -219,7 +224,7 @@ fun ConclusionPage(
                         Spacer(Modifier.width(WrappedSpacing.Sm))
                         Text(
                             text = stringResource(R.string.wrapped_close),
-                            style = MaterialTheme.typography.titleSmallEmphasized
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                         )
                     }
                 }

@@ -152,6 +152,14 @@ jobs:
           path: staged_artifact/${{ matrix.artifactFile }}
           retention-days: 1
 
+      - name: Upload R8 Mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping-${{ matrix.flavor }}
+          path: app/build/outputs/mapping/*/mapping.txt
+          if-no-files-found: warn
+          retention-days: 90
+
   publish_release:
     name: Publish Beta Release
     needs: [check_version, build_apks]

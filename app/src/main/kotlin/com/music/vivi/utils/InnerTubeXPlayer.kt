@@ -34,6 +34,7 @@ import com.metrolist.innertubex.sabr.SabrChunk
 import com.metrolist.innertubex.sabr.SabrVideoStream
 import kotlinx.coroutines.flow.Flow
 import com.music.innertube.utils.YouTubeLyricsExtractor
+import com.music.innertube.SmartDns
 import com.music.innertube.models.IpVersion
 import com.music.vivi.constants.AudioQuality
 import com.music.vivi.utils.potoken.PoTokenGenerator
@@ -129,7 +130,7 @@ object InnerTubeXPlayer {
                         return when (com.music.innertube.YouTube.ipVersion) {
                             IpVersion.IPV4 -> addresses.filterIsInstance<Inet4Address>().ifEmpty { addresses }
                             IpVersion.IPV6 -> addresses.filterIsInstance<Inet6Address>().ifEmpty { addresses }
-                            IpVersion.AUTO -> addresses
+                            IpVersion.AUTO -> SmartDns.resolveAuto(hostname, addresses)
                         }
                     }
                 })

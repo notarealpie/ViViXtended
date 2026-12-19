@@ -698,7 +698,7 @@ fun Queue(
 
         var previousWindowIndex by remember { mutableIntStateOf(-1) }
 
-        LaunchedEffect(currentWindowIndex) {
+        LaunchedEffect(mutableQueueWindows, currentWindowIndex) {
             if (currentWindowIndex != -1) {
                 if (previousWindowIndex == -1) {
                     previousWindowIndex = currentWindowIndex
@@ -1358,12 +1358,14 @@ fun Queue(
                                     reducedMotion = reducedMotion,
                                     onClick = {
                                         val targetShuffle = !shuffleModeEnabled
-                                        coroutineScope.launch {
-                                            lazyListState.animateScrollToItem(
-                                                if (shuffleModeEnabled) currentWindowIndex.coerceAtLeast(0) else 0,
-                                            )
-                                        }.invokeOnCompletion {
-                                            playerConnection.player.shuffleModeEnabled = targetShuffle
+                                        if (targetShuffle) {
+                                            coroutineScope.launch {
+                                                lazyListState.animateScrollToItem(0)
+                                            }.invokeOnCompletion {
+                                                playerConnection.player.shuffleModeEnabled = true
+                                            }
+                                        } else {
+                                            playerConnection.player.shuffleModeEnabled = false
                                         }
                                     }
                                 )

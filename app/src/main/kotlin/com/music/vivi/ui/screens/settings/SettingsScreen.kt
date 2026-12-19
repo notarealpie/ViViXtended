@@ -63,6 +63,8 @@ import com.music.vivi.vivimusic.updater.getUpdateAvailableState
 import com.music.vivi.vivimusic.updater.getAutoUpdateCheckSetting
 import com.music.vivi.vivimusic.updater.checkForUpdate
 import com.music.vivi.vivimusic.updater.saveUpdateAvailableState
+import com.music.vivi.vivimusic.updater.shouldRunAutoUpdateCheck
+import com.music.vivi.vivimusic.updater.markAutoUpdateCheckDone
 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -99,11 +101,12 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (autoUpdateSetting) {
+        if (autoUpdateSetting && shouldRunAutoUpdateCheck(context)) {
             checkForUpdate(
                 context = context,
                 onSuccess = { _, isAvailable, _, _, _, _, _, _ ->
                     saveUpdateAvailableState(context, isAvailable)
+                    markAutoUpdateCheckDone(context)
                 },
                 onError = {}
             )

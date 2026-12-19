@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.components.WrappedBackground
+import com.music.vivi.ui.screens.wrapped.components.WrappedEmphasizedEasing
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
 import com.music.vivi.ui.screens.wrapped.components.rememberWrappedChapterColorScheme
 import com.music.vivi.ui.screens.wrapped.pages.ConclusionPage
@@ -226,7 +228,7 @@ fun WrappedScreenContent(navController: NavController) {
     val slideSpec: FiniteAnimationSpec<Float> = if (reducedMotion) {
         snap()
     } else {
-        MaterialTheme.motionScheme.slowSpatialSpec()
+        tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
     }
     val currentSlideSpec by rememberUpdatedState(slideSpec)
     var isPaused by remember { mutableStateOf(false) }
@@ -303,10 +305,10 @@ fun WrappedScreenContent(navController: NavController) {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    val scale = 1f - (pageOffset * 0.06f)
+                                    val scale = 1f - (pageOffset * 0.04f)
                                     scaleX = scale
                                     scaleY = scale
-                                    alpha = 1f - (pageOffset * 0.35f)
+                                    alpha = 1f - (pageOffset * 0.25f)
                                 }
                         ) {
                             when (screen) {
@@ -414,7 +416,8 @@ fun WrappedScreenContent(navController: NavController) {
                             Text(
                                 text = "${WrappedConstants.YEAR}",
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelLargeEmphasized.copy(
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = "tnum"
                                 )
                             )
@@ -474,7 +477,7 @@ private fun StoryProgressBar(
     val heightSpec: FiniteAnimationSpec<Dp> = if (reducedMotion) {
         snap()
     } else {
-        MaterialTheme.motionScheme.fastSpatialSpec()
+        tween(durationMillis = 220, easing = WrappedEmphasizedEasing)
     }
     val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
     val completedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)

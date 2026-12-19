@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
 import com.music.vivi.vivimusic.updater.checkForUpdate
+import com.music.vivi.vivimusic.updater.shouldRunAutoUpdateCheck
+import com.music.vivi.vivimusic.updater.markAutoUpdateCheckDone
 
 //here b5.0.1 must be used for the beta tag
 
@@ -139,11 +141,12 @@ fun UpdateSettings(
     LaunchedEffect(Unit) {
         autoClearOldApks(context)
         apkCount = getDownloadedApkCount(context)
-        if (autoUpdateEnabled) {
+        if (autoUpdateEnabled && shouldRunAutoUpdateCheck(context)) {
             checkForUpdate(
                 context = context,
                 onSuccess = { _, isAvailable, _, _, _, _, _, _ ->
                     saveUpdateAvailableState(context, isAvailable)
+                    markAutoUpdateCheckDone(context)
                 },
                 onError = {}
             )

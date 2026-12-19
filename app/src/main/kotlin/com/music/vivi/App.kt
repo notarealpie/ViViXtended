@@ -25,6 +25,7 @@ import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import com.music.innertube.SmartDns
 import com.music.innertube.YouTube
 import com.music.innertube.models.IpVersion
 import com.music.innertube.models.YouTubeLocale
@@ -168,7 +169,10 @@ Configuration.Provider {
         }
 
         YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true
-        YouTube.ipVersion = settings[IpVersionKey]?.toEnum(defaultValue = IpVersion.IPV4) ?: IpVersion.IPV4
+        YouTube.ipVersion = settings[IpVersionKey]?.toEnum(defaultValue = IpVersion.AUTO) ?: IpVersion.AUTO
+        if (YouTube.ipVersion == IpVersion.AUTO) {
+            SmartDns.prewarm("music.youtube.com")
+        }
         isDataSaverEnabled = settings[DataSaverKey] ?: false
         AutoBackupHelper.updateWeeklyBackupWork(
             this@App,
@@ -347,7 +351,7 @@ Configuration.Provider {
                 val ipVersion = prefs[IpVersionKey]
                 if (!initialized || ipVersion != lastIpVersion) {
                     lastIpVersion = ipVersion
-                    YouTube.ipVersion = ipVersion?.toEnum(defaultValue = IpVersion.IPV4) ?: IpVersion.IPV4
+                    YouTube.ipVersion = ipVersion?.toEnum(defaultValue = IpVersion.AUTO) ?: IpVersion.AUTO
                 }
 
                 val dataSaver = prefs[DataSaverKey] ?: false

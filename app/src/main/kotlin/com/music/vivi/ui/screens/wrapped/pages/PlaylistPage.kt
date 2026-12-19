@@ -7,6 +7,7 @@ package com.music.vivi.ui.screens.wrapped.pages
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -51,14 +52,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.LocalWrappedManager
 import com.music.vivi.ui.screens.wrapped.PlaylistCreationState
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
 import com.music.vivi.ui.screens.wrapped.components.AutoResizingText
+import com.music.vivi.ui.screens.wrapped.components.WrappedEmphasizedEasing
 import com.music.vivi.ui.screens.wrapped.components.WrappedPageContainer
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
 import com.music.vivi.ui.utils.rememberReducedMotion
@@ -72,7 +76,6 @@ fun PlaylistPage(isVisible: Boolean = true) {
     val state by manager.state.collectAsState()
     val playlistCreationState = state.playlistCreationState
     val reducedMotion = rememberReducedMotion()
-    val motionScheme = MaterialTheme.motionScheme
 
     val (playlistImageRes, playlistImageName) = remember {
         if (Random.nextBoolean()) {
@@ -85,24 +88,26 @@ fun PlaylistPage(isVisible: Boolean = true) {
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(isVisible) {
         if (isVisible) {
-            if (!reducedMotion) delay(120)
+            if (!reducedMotion) delay(60)
             revealed = true
         }
     }
 
-    val enterSpatial = if (reducedMotion) snap() else motionScheme.slowSpatialSpec<IntOffset>()
-    val enterScale = if (reducedMotion) snap() else motionScheme.defaultSpatialSpec<Float>()
-    val enterEffects = if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Float>()
+    val enterSpatial = if (reducedMotion) snap<IntOffset>() else tween(durationMillis = 360, easing = WrappedEmphasizedEasing)
+    val enterScale = if (reducedMotion) snap<Float>() else tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
+    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 280, easing = WrappedEmphasizedEasing)
     val puffyShape = MaterialShapes.Puffy.toShape()
 
     WrappedPageContainer {
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -24 }
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -16 }
         ) {
             AutoResizingText(
                 text = stringResource(R.string.wrapped_playlist_ready),
-                style = MaterialTheme.typography.headlineLargeEmphasized.copy(
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
@@ -113,7 +118,7 @@ fun PlaylistPage(isVisible: Boolean = true) {
 
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.88f, animationSpec = enterScale)
+            enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.94f, animationSpec = enterScale)
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -147,7 +152,8 @@ fun PlaylistPage(isVisible: Boolean = true) {
                         Spacer(modifier = Modifier.height(18.dp))
                         Text(
                             text = stringResource(R.string.wrapped_playlist_title, WrappedConstants.YEAR),
-                            style = MaterialTheme.typography.titleLargeEmphasized.copy(
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
                         )
@@ -160,7 +166,7 @@ fun PlaylistPage(isVisible: Boolean = true) {
 
         AnimatedVisibility(
             visible = revealed,
-            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 28 }
+            enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
         ) {
             Button(
                 onClick = {
@@ -204,7 +210,7 @@ fun PlaylistPage(isVisible: Boolean = true) {
                                 Spacer(Modifier.width(WrappedSpacing.Sm))
                                 Text(
                                     text = stringResource(R.string.wrapped_create_playlist),
-                                    style = MaterialTheme.typography.titleMediumEmphasized
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                                 )
                             }
                             is PlaylistCreationState.Creating -> {
@@ -222,7 +228,7 @@ fun PlaylistPage(isVisible: Boolean = true) {
                                 Spacer(Modifier.width(WrappedSpacing.Sm))
                                 Text(
                                     text = stringResource(R.string.wrapped_playlist_saved),
-                                    style = MaterialTheme.typography.titleMediumEmphasized
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                                 )
                             }
                         }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +52,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.music.vivi.R
+import com.music.vivi.ui.component.TotalListeningTimeHeroCard
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
 import com.music.vivi.ui.screens.wrapped.WrappedState
 import com.music.vivi.ui.utils.resize
@@ -67,7 +68,6 @@ fun WrappedAtmCard(
     val typography = MaterialTheme.typography
 
     val cookie9Shape = MaterialShapes.Cookie9Sided.toShape()
-    val softBurstShape = MaterialShapes.SoftBurst.toShape()
     val sunnyShape = MaterialShapes.Sunny.toShape()
     val archShape = MaterialShapes.Arch.toShape()
     val clover8Shape = MaterialShapes.Clover8Leaf.toShape()
@@ -112,7 +112,7 @@ fun WrappedAtmCard(
                         )
                     )
                 )
-                .padding(WrappedSpacing.Lg),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(WrappedSpacing.Md)
         ) {
             // 1. Header: static brand emblem + app name + year pill
@@ -140,7 +140,7 @@ fun WrappedAtmCard(
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = stringResource(R.string.wrapped_intro_title),
-                        style = typography.titleMediumEmphasized,
+                        style = typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = colorScheme.onSurface
                     )
                 }
@@ -153,64 +153,21 @@ fun WrappedAtmCard(
                     Text(
                         text = "${WrappedConstants.YEAR}",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        style = typography.labelMediumEmphasized.copy(
+                        style = typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
                         )
                     )
                 }
             }
 
-            // 2. Hero Listening Time block
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = colorScheme.primaryContainer,
-                contentColor = colorScheme.onPrimaryContainer
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .offset(x = 28.dp, y = 8.dp)
-                            .size(120.dp)
-                            .clip(softBurstShape)
-                            .background(colorScheme.primary.copy(alpha = 0.16f))
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 18.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.wrapped_card_listen_time),
-                            style = typography.labelSmallEmphasized,
-                            color = colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = state.totalMinutes.toString(),
-                                style = typography.displayMediumEmphasized.copy(
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Text(
-                                text = stringResource(R.string.wrapped_card_minutes_unit),
-                                style = typography.labelLargeEmphasized,
-                                color = colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            // 2. Hero Listening Time card (reused from Stats page)
+            TotalListeningTimeHeroCard(
+                totalPlayTimeMs = state.totalPlayTimeMs.takeIf { it > 0L } ?: (state.totalMinutes * 60_000L),
+                uniqueSongsCount = state.uniqueSongCount,
+                uniqueArtistsCount = state.uniqueArtistCount,
+                uniqueAlbumsCount = state.totalAlbums,
+            )
 
             // 3. Connected Top-3 Bento Showcase (Top Song, Top Album, Top Artist)
             Column(
@@ -241,13 +198,13 @@ fun WrappedAtmCard(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.wrapped_card_top_song),
-                                style = typography.labelSmallEmphasized,
+                                style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = topSongTitle,
-                                style = typography.titleMediumEmphasized,
+                                style = typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = colorScheme.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -296,14 +253,14 @@ fun WrappedAtmCard(
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 text = stringResource(R.string.wrapped_card_top_album),
-                                style = typography.labelSmallEmphasized,
+                                style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = topAlbumTitle,
-                                style = typography.titleSmallEmphasized,
+                                style = typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = colorScheme.onSurface,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2,
@@ -336,14 +293,14 @@ fun WrappedAtmCard(
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 text = stringResource(R.string.wrapped_card_top_artist),
-                                style = typography.labelSmallEmphasized,
+                                style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = topArtistName,
-                                style = typography.titleSmallEmphasized,
+                                style = typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = colorScheme.onSurface,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2,
@@ -376,7 +333,8 @@ fun WrappedAtmCard(
                 }
                 Text(
                     text = "${stringResource(R.string.wrapped_intro_title)} \u2022 ${WrappedConstants.YEAR}",
-                    style = typography.labelMediumEmphasized.copy(
+                    style = typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
                         fontFeatureSettings = "tnum"
                     ),
                     color = colorScheme.onSurfaceVariant,

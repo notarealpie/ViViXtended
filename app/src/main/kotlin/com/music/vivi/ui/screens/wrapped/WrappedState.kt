@@ -12,6 +12,7 @@ import com.music.vivi.db.entities.SongWithStats
 
 data class WrappedState(
     val accountInfo: AccountInfo? = null,
+    val totalPlayTimeMs: Long = 0,
     val totalMinutes: Long = 0,
     val topSongs: List<SongWithStats> = emptyList(),
     val topArtists: List<Artist> = emptyList(),

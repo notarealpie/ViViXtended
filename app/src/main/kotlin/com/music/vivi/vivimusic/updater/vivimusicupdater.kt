@@ -65,10 +65,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.lifecycle.Observer
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
-import java.net.URL
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 import com.music.vivi.ui.component.IconButton
 import com.music.vivi.ui.utils.backToMain
@@ -128,7 +134,7 @@ import androidx.compose.ui.text.AnnotatedString
 fun UpdateScreen(navController: NavHostController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf<ViviUpdateStatus>(ViviUpdateStatus.NoUpdate(BuildConfig.VERSION_NAME)) }
+    var status by remember { mutableStateOf<ViviUpdateStatus>(ViviUpdateStatus.Idle) }
     var isDownloading by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0f) }
     var isDownloadComplete by remember { mutableStateOf(false) }
@@ -138,45 +144,60 @@ fun UpdateScreen(navController: NavHostController) {
     val currentVersion = BuildConfig.VERSION_NAME
     val autoUpdateCheckEnabled = getAutoUpdateCheckSetting(context)
 
-    // Observe WorkManager for download progress
-    LaunchedEffect(Unit) {
-        WorkManager.getInstance(context)
+    // Observe WorkManager for download progress and remove observer on dispose
+    DisposableEffect(context) {
+        val liveData = WorkManager.getInstance(context)
             .getWorkInfosForUniqueWorkLiveData("update_download")
-            .observeForever { workInfos ->
-                val workInfo = workInfos?.firstOrNull() ?: return@observeForever
+        val observer = Observer<List<WorkInfo>> { workInfos ->
+            val workInfo = workInfos?.firstOrNull() ?: return@Observer
 
-                when (workInfo.state) {
-                    WorkInfo.State.RUNNING -> {
-                        isDownloading = true
-                        downloadProgress = workInfo.progress.getFloat("progress", 0f)
-                    }
-                    WorkInfo.State.SUCCEEDED -> {
-                        isDownloading = false
+            when (workInfo.state) {
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.BLOCKED -> {
+                    isDownloading = true
+                    isDownloadComplete = false
+                }
+                WorkInfo.State.RUNNING -> {
+                    isDownloading = true
+                    isDownloadComplete = false
+                    downloadProgress = workInfo.progress.getFloat("progress", 0f)
+                }
+                WorkInfo.State.SUCCEEDED -> {
+                    isDownloading = false
+                    val filePath = workInfo.outputData.getString("file_path")
+                    val file = filePath?.let(::File)
+                    if (file != null && file.exists() && file.length() > 0L) {
+                        downloadedFile = file
                         isDownloadComplete = true
-                        val filePath = workInfo.outputData.getString("file_path")
-                        if (filePath != null) {
-                            downloadedFile = File(filePath)
-                        }
+                    } else {
+                        downloadedFile = null
+                        isDownloadComplete = false
                     }
-                    WorkInfo.State.FAILED -> {
-                        isDownloading = false
-                        scope.launch {
-                            snackbarHostState.showSnackbar(context.getString(R.string.download_failed))
-                        }
+                }
+                WorkInfo.State.FAILED -> {
+                    isDownloading = false
+                    isDownloadComplete = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar(context.getString(R.string.download_failed))
                     }
-                    WorkInfo.State.CANCELLED -> {
-                        isDownloading = false
-                        downloadProgress = 0f
-                    }
-                    else -> {}
+                }
+                WorkInfo.State.CANCELLED -> {
+                    isDownloading = false
+                    isDownloadComplete = false
+                    downloadProgress = 0f
                 }
             }
+        }
+        liveData.observeForever(observer)
+        onDispose {
+            liveData.removeObserver(observer)
+        }
     }
 
     // Check if downloaded file still exists
     LaunchedEffect(isDownloadComplete, downloadedFile) {
         if (isDownloadComplete && downloadedFile != null) {
-            if (!downloadedFile!!.exists()) {
+            if (!downloadedFile!!.exists() || downloadedFile!!.length() <= 0L) {
                 isDownloadComplete = false
                 downloadedFile = null
                 downloadProgress = 0f
@@ -185,15 +206,25 @@ fun UpdateScreen(navController: NavHostController) {
     }
 
     fun triggerUpdateCheck() {
+        if (status is ViviUpdateStatus.Checking) return
         status = ViviUpdateStatus.Checking
         scope.launch {
-            // Add a small delay for visual feedback as in Med
-            delay(1000L)
+            delay(500L)
             checkForUpdate(
                 context = context,
                 onSuccess = { tag, isAvailable, changelog, size, date, description, imageUrl, apkUrl ->
                     saveLastCheckedTime(context, LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")))
                     saveUpdateAvailableState(context, isAvailable)
+                    markAutoUpdateCheckDone(context)
+                    if (isAvailable) {
+                        val safeVersion = tag.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        val existing = downloadedFile
+                        if (existing != null && (!existing.exists() || existing.name != "ViViX-$safeVersion.apk")) {
+                            isDownloadComplete = false
+                            downloadedFile = null
+                            downloadProgress = 0f
+                        }
+                    }
                     status = if (isAvailable) {
                         ViviUpdateStatus.Available(
                             version = tag,
@@ -285,21 +316,20 @@ fun UpdateScreen(navController: NavHostController) {
                                         onClick = {
                                             if (isDownloadComplete) {
                                                 val file = downloadedFile
-                                                if (file == null || !file.exists()) {
+                                                if (file == null || !file.exists() || file.length() <= 0L) {
                                                     isDownloadComplete = false
                                                     downloadedFile = null
                                                     downloadProgress = 0f
                                                     return@Button
                                                 }
-                                                file.let { f ->
-                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                        if (!context.packageManager.canRequestPackageInstalls()) {
-                                                            val intent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                                                                data = Uri.parse("package:${context.packageName}")
-                                                            }
-                                                            context.startActivity(intent)
-                                                            return@let
+                                                runCatching {
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                                                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                                                            data = Uri.parse("package:${context.packageName}")
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                         }
+                                                        context.startActivity(intent)
+                                                        return@runCatching
                                                     }
                                                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileProvider", file)
                                                     val installIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -308,14 +338,25 @@ fun UpdateScreen(navController: NavHostController) {
                                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                                     }
                                                     ContextCompat.startActivity(context, installIntent, null)
+                                                }.onFailure { e ->
+                                                    Log.e("UpdateScreen", "Failed to start installer", e)
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(context.getString(R.string.download_failed))
+                                                    }
                                                 }
                                             } else {
                                                 val targetApkName = if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) "izzydroid-universal-foss-release.apk" else "vivi.apk"
                                                 val urlToDownload = currentStatus.apkUrl ?: AppRepository.releaseDownloadUrl(currentStatus.version, targetApkName)
-                                                
+
                                                 if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) {
-                                                    val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(urlToDownload))
-                                                    ContextCompat.startActivity(context, browserIntent, null)
+                                                    runCatching {
+                                                        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(urlToDownload)).apply {
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                        ContextCompat.startActivity(context, browserIntent, null)
+                                                    }.onFailure { e ->
+                                                        Log.e("UpdateScreen", "Failed to open browser download", e)
+                                                    }
                                                 } else {
                                                     val downloadRequest = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
                                                         .setInputData(workDataOf("apk_url" to urlToDownload, "version" to currentStatus.version, "file_size" to currentStatus.size))
@@ -323,6 +364,7 @@ fun UpdateScreen(navController: NavHostController) {
                                                         .build()
                                                     WorkManager.getInstance(context).enqueueUniqueWork("update_download", ExistingWorkPolicy.REPLACE, downloadRequest)
                                                     isDownloading = true
+                                                    isDownloadComplete = false
                                                 }
                                             }
                                         },
@@ -703,49 +745,43 @@ fun getBetaUpdatesSetting(context: Context): Boolean {
 
 fun saveBetaUpdatesSetting(context: Context, enabled: Boolean) {
     val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    sharedPrefs.edit().putBoolean(KEY_BETA_UPDATES, enabled).apply()
+    sharedPrefs.edit()
+        .putBoolean(KEY_BETA_UPDATES, enabled)
+        .remove(KEY_LAST_AUTO_CHECK_MS)
+        .putBoolean(KEY_UPDATE_AVAILABLE, false)
+        .apply()
 }
 
-// ──────────────────────────────────────────────────────────────────────────
-// 9 PM daily gate for beta/nightly update checks
-// ──────────────────────────────────────────────────────────────────────────
-const val KEY_LAST_NIGHTLY_CHECK_DAY = "last_nightly_check_day"
+const val KEY_LAST_AUTO_CHECK_MS = "last_auto_check_ms"
+const val AUTO_CHECK_COOLDOWN_MS = 15 * 60 * 1000L
 
-/**
- * Returns true only if BOTH conditions are met:
- *  1. The current local time is 9:00 PM (21:00) or later.
- *  2. The nightly update check has NOT already run today.
- *
- * This prevents the nightly CI check from firing on every single app launch.
- * Once it returns true and the check runs, call [markNightlyCheckDone] so
- * subsequent launches today are silently skipped.
- */
-fun shouldRunNightlyCheck(context: Context): Boolean {
-    val now = java.time.LocalTime.now()
-    val ninepm = java.time.LocalTime.of(21, 0)
-    if (now.isBefore(ninepm)) return false          // before 9 PM — skip
+private val updateHttpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+}
+
+fun shouldRunAutoUpdateCheck(context: Context): Boolean {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val todayEpochDay = java.time.LocalDate.now().toEpochDay()
-    val lastCheckedDay = prefs.getLong(KEY_LAST_NIGHTLY_CHECK_DAY, -1L)
-    return lastCheckedDay != todayEpochDay           // already ran today — skip
+    val lastCheckMs = prefs.getLong(KEY_LAST_AUTO_CHECK_MS, 0L)
+    if (lastCheckMs <= 0L) return true
+    val elapsed = System.currentTimeMillis() - lastCheckMs
+    return elapsed < 0L || elapsed >= AUTO_CHECK_COOLDOWN_MS
 }
 
-/**
- * Records that the nightly check ran today so [shouldRunNightlyCheck] returns
- * false for all remaining launches until midnight.
- */
-fun markNightlyCheckDone(context: Context) {
+fun markAutoUpdateCheckDone(context: Context) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit()
-        .putLong(KEY_LAST_NIGHTLY_CHECK_DAY, java.time.LocalDate.now().toEpochDay())
+        .putLong(KEY_LAST_AUTO_CHECK_MS, System.currentTimeMillis())
         .apply()
 }
 
 private fun formatGitHubDate(githubDate: String): String = try {
-    val githubFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'")
-    val displayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a")
-    val dateTime = LocalDateTime.parse(githubDate, githubFormatter)
-    dateTime.format(displayFormatter)
+    val displayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy, h:mm a", Locale.getDefault())
+    Instant.parse(githubDate)
+        .atZone(ZoneId.systemDefault())
+        .format(displayFormatter)
 } catch (e: Exception) {
     githubDate
 }
@@ -760,7 +796,7 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
 
     val latestParts = latestBase.split(".").map { it.toIntOrNull() ?: 0 }
     val currentParts = currentBase.split(".").map { it.toIntOrNull() ?: 0 }
-    
+
     for (i in 0 until maxOf(latestParts.size, currentParts.size)) {
         val latest = latestParts.getOrElse(i) { 0 }
         val current = currentParts.getOrElse(i) { 0 }
@@ -769,20 +805,31 @@ fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
             latest < current -> return false
         }
     }
-    
-    if (latestBase == currentBase) {
-        if (latestRun > currentRun) return true
-        if (latestRun < currentRun) return false
-        
-        val latestIsBeta = latestVersion.startsWith("b")
-        val currentIsBeta = currentVersion.startsWith("b")
-        if (currentIsBeta && !latestIsBeta) return true
-    }
-    
-    return false
+
+    val latestIsBeta = latestVersion.startsWith("b", ignoreCase = true)
+    val currentIsBeta = currentVersion.startsWith("b", ignoreCase = true)
+    if (currentIsBeta && !latestIsBeta) return true
+    if (!currentIsBeta && latestIsBeta) return false
+
+    return latestRun > currentRun
 }
 
-// Fetches ALL releases, finds the latest version > current, and returns its info
+private fun findApkAsset(release: JSONObject, expectedApkName: String): Pair<String, String>? {
+    val assets = release.optJSONArray("assets") ?: return null
+    for (j in 0 until assets.length()) {
+        val asset = assets.optJSONObject(j) ?: continue
+        if (asset.optString("name") == expectedApkName) {
+            val downloadUrl = asset.optString("browser_download_url")
+            if (downloadUrl.isNotEmpty()) {
+                val sizeMB = String.format(Locale.US, "%.1f", asset.optLong("size", 0L) / (1024.0 * 1024.0))
+                return sizeMB to downloadUrl
+            }
+        }
+    }
+    return null
+}
+
+// Fetches releases, finds the latest valid version with the expected APK asset, and returns its info
 suspend fun checkForUpdate(
     context: Context,
     onSuccess: (tag: String, isAvailable: Boolean, changelog: List<ChangelogSection>, size: String, date: String, description: String?, imageUrl: String?, apkUrl: String?) -> Unit,
@@ -790,145 +837,138 @@ suspend fun checkForUpdate(
 ) {
     withContext(Dispatchers.IO) {
         try {
-            val url = URL(AppRepository.RELEASES_API_URL)
-            val json = url.openStream().bufferedReader().use { it.readText() }
+            val request = Request.Builder()
+                .url(AppRepository.RELEASES_API_URL)
+                .header("User-Agent", "ViViX-Updater")
+                .header("Accept", "application/vnd.github+json")
+                .build()
+            val json = updateHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    Log.e("UpdateCheck", "GitHub API HTTP ${response.code}")
+                    withContext(Dispatchers.Main) { onError() }
+                    return@withContext
+                }
+                response.body?.string().orEmpty()
+            }
             val releases = JSONArray(json)
-            
+
             val currentVersion = BuildConfig.VERSION_NAME
             val betaEnabled = getBetaUpdatesSetting(context)
-
-
+            val expectedApkName = if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) {
+                "izzydroid-universal-foss-release.apk"
+            } else {
+                "vivi.apk"
+            }
 
             var bestStableRelease: JSONObject? = null
             var bestOverallRelease: JSONObject? = null
 
             for (i in 0 until releases.length()) {
-                val release = releases.getJSONObject(i)
-                val tagName = release.getString("tag_name")
-                val isBeta = tagName.startsWith("b")
-                
-                // Track best stable
+                val release = releases.optJSONObject(i) ?: continue
+                if (release.optBoolean("draft", false)) continue
+                val tagName = release.optString("tag_name")
+                if (tagName.isEmpty()) continue
+                if (findApkAsset(release, expectedApkName) == null) continue
+                val isBeta = tagName.startsWith("b", ignoreCase = true)
+
                 if (!isBeta) {
                     if (bestStableRelease == null || isNewerVersion(tagName, bestStableRelease.getString("tag_name"))) {
                         bestStableRelease = release
                     }
                 }
-                
-                // Track best overall
+
                 if (bestOverallRelease == null || isNewerVersion(tagName, bestOverallRelease.getString("tag_name"))) {
                     bestOverallRelease = release
                 }
             }
 
-            // Select the target release based on user preference
             val targetRelease = if (betaEnabled) bestOverallRelease else bestStableRelease
 
             if (targetRelease != null) {
                 val targetTagName = targetRelease.getString("tag_name")
                 val isNewer = isNewerVersion(targetTagName, currentVersion)
-                
-                // Track Switch Logic:
-                // If the user has disabled beta updates, we should offer the latest stable release
-                // even if it's technically a lower version number than their current beta/custom build.
-                // This allows users to correctly "roll back" to the stable track.
-                val currentIsBeta = currentVersion.startsWith("b")
-                val targetIsStable = targetTagName.startsWith("v")
-                
-                // Compare version numbers ignoring prefixes
+
+                val currentIsBeta = currentVersion.startsWith("b", ignoreCase = true)
+                val targetIsStable = targetTagName.startsWith("v", ignoreCase = true)
+
                 val currentClean = currentVersion.removePrefix("b").removePrefix("v")
                 val targetClean = targetTagName.removePrefix("b").removePrefix("v")
                 val isDifferentVersion = currentClean != targetClean
-                
+
                 var shouldShow = isNewer
                 if (!shouldShow && !betaEnabled) {
-                    // Logic: If I'm on a Beta (b5.0.7) and latest stable is v5.0.6, 
-                    // and I just turned OFF beta, I want to see v5.0.6.
                     if (currentIsBeta && targetIsStable) {
                         shouldShow = true
                     } else if (isDifferentVersion && targetIsStable) {
-                        // Also show if current is a newer unofficial stable (e.g. built locally as 5.0.7)
-                        // but user wants the official stable 5.0.6.
                         shouldShow = true
                     }
                 }
 
                 if (shouldShow) {
-                    val tagWithPrefix = targetRelease.getString("tag_name")
-                    val displayTag = tagWithPrefix
+                    val apkAsset = findApkAsset(targetRelease, expectedApkName)
+                    if (apkAsset != null) {
+                        val (apkSizeInMB, apkDownloadUrl) = apkAsset
 
-                    // FETCH CHANGELOG URL FROM RELEASE ASSETS DYNAMICALLY BASED ON CHANNEL
-                    val changelogList = mutableListOf<ChangelogSection>()
-                    var description: String? = null
-                    var imageUrl: String? = null
-                    try {
-                        val changelogUrl =
-                            URL(AppRepository.changelogUrl(tagWithPrefix, cacheBust = true))
-                        val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
-                        val changelogData = JSONObject(changelogJson)
-
-                        description = changelogData.optString("description").takeIf { it.isNotEmpty() }
-                        imageUrl = changelogData.optString("image").takeIf { it.isNotEmpty() }
-
-                        val changelogArray = changelogData.getJSONArray("changelog")
-                        for (j in 0 until changelogArray.length()) {
-                            val sectionObj = changelogArray.getJSONObject(j)
-                            val title = sectionObj.optString("title", "")
-                            val secDesc = sectionObj.optString("description").takeIf { it.isNotBlank() }
-                            val itemsArray = sectionObj.optJSONArray("items")
-                            val itemsList = mutableListOf<String>()
-                            if (itemsArray != null) {
-                                for (k in 0 until itemsArray.length()) {
-                                    itemsList.add(itemsArray.getString(k))
-                                }
+                        val changelogList = mutableListOf<ChangelogSection>()
+                        var description: String? = null
+                        var imageUrl: String? = null
+                        try {
+                            val changelogRequest = Request.Builder()
+                                .url(AppRepository.changelogUrl(targetTagName, cacheBust = true))
+                                .header("User-Agent", "ViViX-Updater")
+                                .header("Accept", "application/json")
+                                .build()
+                            val changelogJson = updateHttpClient.newCall(changelogRequest).execute().use { response ->
+                                if (!response.isSuccessful) error("HTTP ${response.code}")
+                                response.body?.string().orEmpty()
                             }
-                            
-                            val blocksArray = sectionObj.optJSONArray("blocks")
-                            var blocksList: List<SDUIBlock>? = null
-                            if (blocksArray != null) {
-                                val sduiList = mutableListOf<SDUIBlock>()
-                                for (k in 0 until blocksArray.length()) {
-                                    sduiList.add(parseSDUIBlock(blocksArray.getJSONObject(k)))
+                            val changelogData = JSONObject(changelogJson)
+
+                            description = changelogData.optString("description").takeIf { it.isNotEmpty() }
+                            imageUrl = changelogData.optString("image").takeIf { it.isNotEmpty() }
+
+                            val changelogArray = changelogData.getJSONArray("changelog")
+                            for (j in 0 until changelogArray.length()) {
+                                val sectionObj = changelogArray.getJSONObject(j)
+                                val title = sectionObj.optString("title", "")
+                                val secDesc = sectionObj.optString("description").takeIf { it.isNotBlank() }
+                                val itemsArray = sectionObj.optJSONArray("items")
+                                val itemsList = mutableListOf<String>()
+                                if (itemsArray != null) {
+                                    for (k in 0 until itemsArray.length()) {
+                                        itemsList.add(itemsArray.getString(k))
+                                    }
                                 }
-                                blocksList = sduiList
+
+                                val blocksArray = sectionObj.optJSONArray("blocks")
+                                var blocksList: List<SDUIBlock>? = null
+                                if (blocksArray != null) {
+                                    val sduiList = mutableListOf<SDUIBlock>()
+                                    for (k in 0 until blocksArray.length()) {
+                                        sduiList.add(parseSDUIBlock(blocksArray.getJSONObject(k)))
+                                    }
+                                    blocksList = sduiList
+                                }
+
+                                changelogList.add(ChangelogSection(title, itemsList, secDesc, blocksList))
                             }
-                            
-                            changelogList.add(ChangelogSection(title, itemsList, secDesc, blocksList))
+                        } catch (e: Exception) {
+                            val body = targetRelease.optString("body", context.getString(R.string.no_changelog_available))
+                            val fallbackItems = body.split("\n").filter { it.isNotBlank() }
+                            changelogList.add(ChangelogSection(context.getString(R.string.changelog), fallbackItems))
                         }
-                    } catch (e: Exception) {
-                        // Fallback: Parse body as a single list if it starts with characters or split by lines
-                        val body = targetRelease.optString("body", context.getString(R.string.no_changelog_available))
-                        val fallbackItems = body.split("\n").filter { it.isNotBlank() }
-                        changelogList.add(ChangelogSection(context.getString(R.string.changelog), fallbackItems))
-                    }
 
-                    val publishedAt = targetRelease.getString("published_at")
-                    val formattedReleaseDate = formatGitHubDate(publishedAt)
-                    val assets = targetRelease.getJSONArray("assets")
+                        val publishedAt = targetRelease.optString("published_at", "")
+                        val formattedReleaseDate = formatGitHubDate(publishedAt)
 
-                    var apkSizeInMB = ""
-                    var apkDownloadUrl = ""
-                    val expectedApkName = if (BuildConfig.FLAVOR.contains("foss", ignoreCase = true)) "izzydroid-universal-foss-release.apk" else "vivi.apk"
-                    for (j in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(j)
-                        val assetName = asset.getString("name")
-                        if (assetName == expectedApkName) {
-                            val apkSizeInBytes = asset.getLong("size")
-                            apkSizeInMB = String.format("%.1f", apkSizeInBytes / (1024.0 * 1024.0))
-                            apkDownloadUrl = asset.getString("browser_download_url")
-                            break
-                        }
-                    }
-
-                    if (apkDownloadUrl.isNotEmpty()) {
                         withContext(Dispatchers.Main) {
-                            onSuccess(displayTag, true, changelogList, apkSizeInMB, formattedReleaseDate, description, imageUrl, apkDownloadUrl)
+                            onSuccess(targetTagName, true, changelogList, apkSizeInMB, formattedReleaseDate, description, imageUrl, apkDownloadUrl)
                         }
                         return@withContext
                     }
                 }
             }
 
-            // No update found or APK missing
             withContext(Dispatchers.Main) {
                 onSuccess(currentVersion, false, emptyList(), "", "", null, null, null)
             }

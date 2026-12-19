@@ -204,29 +204,34 @@ fun ChangelogScreen(
                 } else {
                     val changelogUrl = URL(AppRepository.changelogUrl(tag))
                     val connection = changelogUrl.openConnection() as HttpURLConnection
+                    connection.connectTimeout = 10_000
+                    connection.readTimeout = 15_000
                     connection.setRequestProperty("User-Agent", "ViViX-Changelog-App")
                     connection.setRequestProperty("Accept", "application/json")
-                    
-                    if (connection.responseCode == 200) {
-                        val changelogJson = connection.inputStream.bufferedReader().use { it.readText() }
-                        try {
-                            val cacheFile = File(context.filesDir, "changelog_cache_$tag.json")
-                            cacheFile.writeText(changelogJson)
-                        } catch (e: Exception) { }
-                        
-                        val parsed = parseChangelogJson(JSONObject(changelogJson))
-                        withContext(Dispatchers.Main) {
-                            changelogSections = parsed.sections
-                            updateImage = parsed.image
-                            updateDescription = parsed.description
-                            updateWarning = parsed.warning
-                            isLoading = false
-                            hasError = false
-                            showingCached = false
+                    try {
+                        if (connection.responseCode == 200) {
+                            val changelogJson = connection.inputStream.bufferedReader().use { it.readText() }
+                            try {
+                                val cacheFile = File(context.filesDir, "changelog_cache_$tag.json")
+                                cacheFile.writeText(changelogJson)
+                            } catch (e: Exception) { }
+
+                            val parsed = parseChangelogJson(JSONObject(changelogJson))
+                            withContext(Dispatchers.Main) {
+                                changelogSections = parsed.sections
+                                updateImage = parsed.image
+                                updateDescription = parsed.description
+                                updateWarning = parsed.warning
+                                isLoading = false
+                                hasError = false
+                                showingCached = false
+                            }
+                        } else {
+                            Log.e("ChangelogScreen", "HTTP Error ${connection.responseCode} for $tag")
+                            withContext(Dispatchers.Main) { hasError = true; isLoading = false }
                         }
-                    } else {
-                        Log.e("ChangelogScreen", "HTTP Error ${connection.responseCode} for $tag")
-                        withContext(Dispatchers.Main) { hasError = true; isLoading = false }
+                    } finally {
+                        connection.disconnect()
                     }
                 }
             } catch (e: Exception) {
@@ -246,48 +251,54 @@ fun ChangelogScreen(
             try {
                 val releasesUrl = URL(AppRepository.RELEASES_API_URL)
                 val connection = releasesUrl.openConnection() as HttpURLConnection
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 15_000
                 connection.setRequestProperty("User-Agent", "ViViX-Changelog-App")
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
-                
-                if (connection.responseCode == 200) {
-                    val json = connection.inputStream.bufferedReader().use { it.readText() }
-                    val array = JSONArray(json)
-                    val list = mutableListOf<ReleaseMetadata>()
-                    val outputFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.getDefault())
+                try {
+                    if (connection.responseCode == 200) {
+                        val json = connection.inputStream.bufferedReader().use { it.readText() }
+                        val array = JSONArray(json)
+                        val list = mutableListOf<ReleaseMetadata>()
+                        val outputFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.getDefault())
 
-                for (i in 0 until array.length()) {
-                    val obj = array.getJSONObject(i)
-                    val tagName = obj.getString("tag_name")
-                    if (!tagName.startsWith("v", ignoreCase = true) && !tagName.startsWith("b", ignoreCase = true)) continue
+                        for (i in 0 until array.length()) {
+                            val obj = array.getJSONObject(i)
+                            if (obj.optBoolean("draft", false)) continue
+                            val tagName = obj.optString("tag_name", "")
+                            if (!tagName.startsWith("v", ignoreCase = true) && !tagName.startsWith("b", ignoreCase = true)) continue
 
-                    val name = obj.optString("name", tagName)
-                    val publishedAt = obj.getString("published_at")
-                    val formattedDate = try {
-                        ZonedDateTime.parse(publishedAt).format(outputFormatter)
-                    } catch (e: Exception) { publishedAt }
+                            val name = obj.optString("name", tagName)
+                            val publishedAt = obj.optString("published_at", "")
+                            val formattedDate = try {
+                                ZonedDateTime.parse(publishedAt).format(outputFormatter)
+                            } catch (e: Exception) { publishedAt }
 
-                    val assets = obj.getJSONArray("assets")
-                    var changelogUrl: String? = null
-                    for (j in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(j)
-                        if (asset.getString("name") == "changelog.json") {
-                            changelogUrl = asset.getString("browser_download_url")
-                            break
+                            val assets = obj.optJSONArray("assets") ?: continue
+                            var changelogUrl: String? = null
+                            for (j in 0 until assets.length()) {
+                                val asset = assets.getJSONObject(j)
+                                if (asset.optString("name") == "changelog.json") {
+                                    changelogUrl = asset.optString("browser_download_url").takeIf { it.isNotEmpty() }
+                                    break
+                                }
+                            }
+
+                            if (changelogUrl != null) {
+                                list.add(ReleaseMetadata(tagName, name, formattedDate, null))
+                            }
                         }
+                        withContext(Dispatchers.Main) {
+                            val currentVersion = ReleaseMetadata(versionTag, versionTag, context.getString(R.string.current), null)
+                            availableReleases = (listOf(currentVersion) + list).distinctBy { it.tagName }
+                            isFetchingOldReleases = false
+                        }
+                    } else {
+                        Log.e("ChangelogScreen", "GitHub API Error ${connection.responseCode}")
+                        withContext(Dispatchers.Main) { isFetchingOldReleases = false }
                     }
-
-                    if (changelogUrl != null) {
-                        list.add(ReleaseMetadata(tagName, name, formattedDate, null))
-                    }
-                }
-                    withContext(Dispatchers.Main) {
-                        val currentVersion = ReleaseMetadata(versionTag, versionTag, context.getString(R.string.current), null)
-                        availableReleases = (listOf(currentVersion) + list).distinctBy { it.tagName }
-                        isFetchingOldReleases = false
-                    }
-                } else {
-                    Log.e("ChangelogScreen", "GitHub API Error ${connection.responseCode}")
-                    withContext(Dispatchers.Main) { isFetchingOldReleases = false }
+                } finally {
+                    connection.disconnect()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { isFetchingOldReleases = false }

@@ -101,11 +101,13 @@ data class SearchSummaryPage(
                                 )
                             } ?: return null,
                         album =
-                            subtitle.getOrNull(2)?.firstOrNull()?.takeIf { it.navigationEndpoint?.browseEndpoint != null }?.let {
-                                Album(
-                                    name = it.text,
-                                    id = it.navigationEndpoint?.browseEndpoint?.browseId!!,
-                                )
+                            subtitle.getOrNull(2)?.firstOrNull()?.let { run ->
+                                run.navigationEndpoint?.browseEndpoint?.browseId?.let { id ->
+                                    Album(
+                                        name = run.text,
+                                        id = id,
+                                    )
+                                }
                             },
                         duration =
                             subtitle
@@ -257,11 +259,13 @@ data class SearchSummaryPage(
                                 id = it.navigationEndpoint?.browseEndpoint?.browseId
                             )
                         } ?: return null,
-                        album = listRun.getOrNull(if (implicitArtist != null) 0 else 1)?.firstOrNull()?.takeIf { it.navigationEndpoint?.browseEndpoint != null }?.let {
-                            Album(
-                                name = it.text,
-                                id = it.navigationEndpoint?.browseEndpoint?.browseId!!
-                            )
+                        album = listRun.getOrNull(if (implicitArtist != null) 0 else 1)?.firstOrNull()?.let { run ->
+                            run.navigationEndpoint?.browseEndpoint?.browseId?.let { id ->
+                                Album(
+                                    name = run.text,
+                                    id = id,
+                                )
+                            }
                         },
                         duration =
                             secondaryLine

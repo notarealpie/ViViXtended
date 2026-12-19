@@ -16,6 +16,7 @@ import com.music.innertube.utils.parseTime
 
 data class HistoryPage(
     val sections: List<HistorySection>?,
+    val continuation: String? = null,
 ) {
     data class HistorySection(
         val title: String,
@@ -23,12 +24,15 @@ data class HistoryPage(
     )
 
     companion object {
-        fun fromMusicShelfRenderer(renderer: MusicShelfRenderer): HistorySection {
+        fun fromMusicShelfRenderer(renderer: MusicShelfRenderer): HistorySection? {
+            val title = renderer.title?.runs?.firstOrNull()?.text ?: return null
+            val songs = renderer.contents?.getItems()?.mapNotNull {
+                fromMusicResponsiveListItemRenderer(it)
+            } ?: return null
+            if (songs.isEmpty()) return null
             return HistorySection(
-                title = renderer.title?.runs?.firstOrNull()?.text!!,
-                songs = renderer.contents?.getItems()?.mapNotNull {
-                    fromMusicResponsiveListItemRenderer(it)
-                }!!
+                title = title,
+                songs = songs,
             )
         }
 

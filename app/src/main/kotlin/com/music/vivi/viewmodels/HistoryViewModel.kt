@@ -63,8 +63,49 @@ constructor(
     companion object {
         private const val TAG = "HistoryViewModel"
         private const val MAX_FORCE_SYNC_SONGS = 100
+        private const val MAX_REMOTE_HISTORY_PAGES = 5
+        private const val SYNC_ANCHOR_CONSECUTIVE_MATCHES = 5
         private const val MIN_FORCE_SYNC_WATCH_MS = 15_000L
         private const val FALLBACK_DURATION_MS = 180_000L
+        private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+
+        internal fun findMissingHistoryEvents(
+            localEvents: List<com.music.vivi.db.entities.EventWithSong>,
+            remoteIds: Set<String>,
+            maxSongs: Int = MAX_FORCE_SYNC_SONGS,
+            anchorMatches: Int = SYNC_ANCHOR_CONSECUTIVE_MATCHES,
+        ): List<com.music.vivi.db.entities.EventWithSong> {
+            val recentLocal = localEvents
+                .filter {
+                    val song = it.song.song
+                    !song.isLocal && !song.isUploaded && YOUTUBE_VIDEO_ID_REGEX.matches(song.id)
+                }
+                .sortedWith(
+                    compareByDescending<com.music.vivi.db.entities.EventWithSong> { it.event.timestamp }
+                        .thenByDescending { it.event.id }
+                )
+                .distinctBy { it.song.song.id }
+
+            if (remoteIds.isEmpty()) {
+                return recentLocal.take(maxSongs).reversed()
+            }
+
+            // Walk newest-first and stop once we hit a solid run of synced plays so old history
+            // beyond the fetched YTM window or manually removed from cloud is never re-uploaded.
+            val missing = mutableListOf<com.music.vivi.db.entities.EventWithSong>()
+            var consecutiveMatches = 0
+            for (event in recentLocal) {
+                if (event.song.song.id in remoteIds) {
+                    consecutiveMatches++
+                    if (consecutiveMatches >= anchorMatches) break
+                } else {
+                    consecutiveMatches = 0
+                    missing += event
+                    if (missing.size >= maxSongs) break
+                }
+            }
+            return missing.reversed()
+        }
     }
     var historySource = MutableStateFlow(HistorySource.LOCAL)
 
@@ -315,19 +356,43 @@ constructor(
                 }
                 historyPage.value = remotePage
 
-                val remoteIds = remotePage.sections
-                    .orEmpty()
+                val remoteSections = remotePage.sections
+                if (remoteSections == null) {
+                    _forceSyncState.value = ForceSyncState.Failed(
+                        syncedOfflineCount = drainResult.syncedCount,
+                        message = null,
+                    )
+                    return@launch
+                }
+
+                val remoteIds = remoteSections
                     .flatMap { it.songs }
                     .mapTo(hashSetOf()) { it.id }
+
+                var continuation = remotePage.continuation
+                var fetchedPages = 1
+                val seenContinuations = hashSetOf<String>()
+                while (
+                    !continuation.isNullOrBlank() &&
+                    fetchedPages < MAX_REMOTE_HISTORY_PAGES &&
+                    seenContinuations.add(continuation)
+                ) {
+                    val nextPage = YouTube.musicHistory(continuation = continuation).getOrElse { err ->
+                        if (err is CancellationException) throw err
+                        break
+                    }
+                    nextPage.sections.orEmpty().forEach { section ->
+                        section.songs.forEach { remoteIds.add(it.id) }
+                    }
+                    continuation = nextPage.continuation
+                    fetchedPages++
+                }
                 remoteIds.addAll(drainResult.syncedVideoIds)
 
-                val missing = database.events().first()
-                    .filter { !it.song.song.isLocal && it.song.song.id.isNotBlank() }
-                    .sortedByDescending { it.event.timestamp }
-                    .distinctBy { it.song.song.id }
-                    .filter { it.song.song.id !in remoteIds }
-                    .take(MAX_FORCE_SYNC_SONGS)
-                    .reversed()
+                val missing = findMissingHistoryEvents(
+                    localEvents = database.events().first(),
+                    remoteIds = remoteIds,
+                )
 
                 if (missing.isEmpty()) {
                     _forceSyncState.value = ForceSyncState.Completed(

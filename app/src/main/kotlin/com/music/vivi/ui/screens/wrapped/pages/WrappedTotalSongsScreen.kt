@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.components.WrappedStatCounterPage
@@ -30,7 +31,8 @@ fun WrappedTotalSongsScreen(
         titleContent = {
             Text(
                 text = stringResource(id = R.string.wrapped_total_songs_title),
-                style = MaterialTheme.typography.headlineSmallEmphasized.copy(
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -39,7 +41,8 @@ fun WrappedTotalSongsScreen(
         subtitleContent = {
             Text(
                 text = stringResource(id = R.string.wrapped_total_songs_subtitle),
-                style = MaterialTheme.typography.titleMediumEmphasized.copy(
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     textAlign = TextAlign.Center
                 )
