@@ -88,7 +88,7 @@ fun WrappedAtmCard(
 
     val topArtistName = topArtist?.artist?.name ?: noData
     val topArtistTime = remember(topArtist?.timeListened) {
-        topArtist?.timeListened?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
+        topArtist?.timeListened?.toLong()?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
     }
 
     val qrCodeRes = remember {
@@ -419,8 +419,7 @@ private fun WrappedPosterHighlightRow(
                         Text(
                             text = label,
                             style = typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.6.sp
+                                fontWeight = FontWeight.SemiBold,
                             ),
                             color = contentColor.copy(alpha = 0.78f),
                             maxLines = 1,

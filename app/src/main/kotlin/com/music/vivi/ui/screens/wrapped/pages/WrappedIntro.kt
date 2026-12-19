@@ -144,11 +144,10 @@ fun WrappedIntro(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ) {
                         Text(
-                            text = "${WrappedConstants.YEAR} WRAPPED",
+                            text = "${WrappedConstants.YEAR} Wrapped",
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.8.sp,
                                 fontFeatureSettings = "tnum"
                             )
                         )
