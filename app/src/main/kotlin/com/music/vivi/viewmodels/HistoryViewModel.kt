@@ -258,6 +258,21 @@ constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val _isRefreshingRemote = MutableStateFlow(false)
+    val isRefreshingRemote: StateFlow<Boolean> = _isRefreshingRemote.asStateFlow()
+
+    private val _pendingOfflineCount = MutableStateFlow(0)
+    val pendingOfflineCount: StateFlow<Int> = _pendingOfflineCount.asStateFlow()
+
+    private val _forceSyncState = MutableStateFlow<ForceSyncState>(ForceSyncState.Idle)
+    val forceSyncState: StateFlow<ForceSyncState> = _forceSyncState.asStateFlow()
+
+    private var boundPlayerConnection: PlayerConnection? = null
+    private var fetchRemoteJob: Job? = null
+    private var pendingCountJob: Job? = null
+    private var forceSyncJob: Job? = null
+    private var playbackRegisteredJob: Job? = null
+
     init {
         fetchRemoteHistory()
         // Auto-clear remote history when user logs out
@@ -273,21 +288,6 @@ constructor(
                 }
         }
     }
-
-    private val _isRefreshingRemote = MutableStateFlow(false)
-    val isRefreshingRemote: StateFlow<Boolean> = _isRefreshingRemote.asStateFlow()
-
-    private val _pendingOfflineCount = MutableStateFlow(0)
-    val pendingOfflineCount: StateFlow<Int> = _pendingOfflineCount.asStateFlow()
-
-    private val _forceSyncState = MutableStateFlow<ForceSyncState>(ForceSyncState.Idle)
-    val forceSyncState: StateFlow<ForceSyncState> = _forceSyncState.asStateFlow()
-
-    private var boundPlayerConnection: PlayerConnection? = null
-    private var fetchRemoteJob: Job? = null
-    private var pendingCountJob: Job? = null
-    private var forceSyncJob: Job? = null
-    private var playbackRegisteredJob: Job? = null
 
     fun fetchRemoteHistory() {
         if (fetchRemoteJob?.isActive == true) return
