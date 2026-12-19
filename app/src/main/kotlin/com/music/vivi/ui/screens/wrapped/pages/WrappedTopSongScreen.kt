@@ -5,15 +5,15 @@
 
 package com.music.vivi.ui.screens.wrapped.pages
 
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.music.vivi.R
 import com.music.vivi.db.entities.SongWithStats
-import com.music.vivi.ui.component.rememberMorphingArtworkShape
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpotlightPage
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -23,18 +23,12 @@ fun WrappedTopSongScreen(
     isVisible: Boolean,
     isPaused: Boolean = false
 ) {
-    val artworkShape = rememberMorphingArtworkShape(
-        enabled = true,
-        isPlaying = isVisible && !isPaused,
-        fallbackShape = MaterialShapes.Sunny.toShape()
-    )
-
     WrappedSpotlightPage(
         title = stringResource(id = R.string.wrapped_top_song_title),
         imageUrl = topSong?.thumbnailUrl,
         imageContentDescription = stringResource(id = R.string.wrapped_top_song_album_art_content_description),
-        artworkShape = artworkShape,
-        sealShape = CircleShape,
+        artworkShape = RoundedCornerShape(28.dp),
+        sealShape = MaterialShapes.Sunny.toShape(),
         fallbackIconRes = R.drawable.music_note,
         heading = topSong?.title ?: stringResource(id = R.string.wrapped_no_data),
         detail = stringResource(

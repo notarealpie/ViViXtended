@@ -42,7 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -57,17 +57,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.WrappedState
 import com.music.vivi.ui.screens.wrapped.components.WrappedAtmCard
-import com.music.vivi.ui.screens.wrapped.components.WrappedEmphasizedEasing
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
+import com.music.vivi.ui.screens.wrapped.components.wrappedEffectsSpec
+import com.music.vivi.ui.screens.wrapped.components.wrappedScaleSpec
+import com.music.vivi.ui.screens.wrapped.components.wrappedSpatialSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -86,16 +88,23 @@ fun ConclusionPage(
     val graphicsLayer = rememberGraphicsLayer()
     val reducedMotion = rememberReducedMotion()
 
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
-            visible = true
+    var revealStage by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isVisible, reducedMotion) {
+        if (!isVisible) return@LaunchedEffect
+        if (reducedMotion) {
+            revealStage = 3
+        } else if (revealStage < 3) {
+            revealStage = 1
+            delay(55)
+            revealStage = 2
+            delay(70)
+            revealStage = 3
         }
     }
 
-    val enterSpatial = if (reducedMotion) snap<IntOffset>() else tween(durationMillis = 360, easing = WrappedEmphasizedEasing)
-    val enterScale = if (reducedMotion) snap<Float>() else tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
-    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 280, easing = WrappedEmphasizedEasing)
+    val enterSpatial = wrappedSpatialSpec(reducedMotion)
+    val enterScale = wrappedScaleSpec(reducedMotion)
+    val enterEffects = wrappedEffectsSpec(reducedMotion)
     val actionShapes = ButtonDefaults.shapes(
         shape = CircleShape,
         pressedShape = RoundedCornerShape(16.dp)
@@ -113,24 +122,24 @@ fun ConclusionPage(
                 .widthIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    start = WrappedSpacing.Lg,
-                    end = WrappedSpacing.Lg,
-                    top = 80.dp,
+                    start = WrappedSpacing.Md,
+                    end = WrappedSpacing.Md,
+                    top = 76.dp,
                     bottom = WrappedSpacing.Lg
                 ),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -16 }
+                visible = revealStage >= 1,
+                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { -12 }
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = stringResource(R.string.wrapped_thank_you),
                         style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.4).sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center
                         )
@@ -146,10 +155,10 @@ fun ConclusionPage(
                 }
             }
 
-            Spacer(modifier = Modifier.height(WrappedSpacing.Lg))
+            Spacer(modifier = Modifier.height(WrappedSpacing.Md))
 
             AnimatedVisibility(
-                visible = visible,
+                visible = revealStage >= 2,
                 enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.95f, animationSpec = enterScale)
             ) {
                 Box(
@@ -167,8 +176,8 @@ fun ConclusionPage(
             Spacer(modifier = Modifier.height(WrappedSpacing.Lg))
 
             AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
+                visible = revealStage >= 3,
+                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 16 }
             ) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),

@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -48,8 +50,8 @@ fun WrappedBackground(
     val reducedMotion = rememberReducedMotion()
     val isPureBlack = LocalPureBlack.current
     val baseColor = if (isPureBlack) Color.Black else MaterialTheme.colorScheme.surface
-    val dotColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f)
-    val colorSpec = if (reducedMotion) snap() else tween<Color>(durationMillis = 520, easing = FastOutSlowInEasing)
+    val dotColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
+    val colorSpec = if (reducedMotion) snap() else tween<Color>(durationMillis = 480, easing = FastOutSlowInEasing)
 
     val animatedBase by animateColorAsState(
         targetValue = baseColor,
@@ -67,56 +69,54 @@ fun WrappedBackground(
         label = "wrappedSecondary"
     )
 
-    val blob1Offset: Float
-    val blob2Offset: Float
-    val scale: Float
+    // Keep State objects un-delegated so Canvas reads them in the draw phase (zero recompositions/frame).
+    val blob1State: State<Float>
+    val blob2State: State<Float>
+    val scaleState: State<Float>
     if (reducedMotion) {
-        blob1Offset = 0.4f
-        blob2Offset = 1.2f
-        scale = 1.05f
+        blob1State = remember { mutableFloatStateOf(0.4f) }
+        blob2State = remember { mutableFloatStateOf(1.2f) }
+        scaleState = remember { mutableFloatStateOf(1.05f) }
     } else {
         val infiniteTransition = rememberInfiniteTransition(label = "WrappedBackground")
-        val animBlob1 by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 2f * PI.toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(15000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "blob1"
-        )
-        val animBlob2 by infiniteTransition.animateFloat(
+        blob1State = infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 2f * PI.toFloat(),
             animationSpec = infiniteRepeatable(
                 animation = tween(18000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
+            label = "blob1"
+        )
+        blob2State = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 2f * PI.toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(22000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
             label = "blob2"
         )
-        val animScale by infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.2f,
+        scaleState = infiniteTransition.animateFloat(
+            initialValue = 0.98f,
+            targetValue = 1.16f,
             animationSpec = infiniteRepeatable(
-                animation = tween(8000, easing = FastOutSlowInEasing),
+                animation = tween(9000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "scale"
         )
-        blob1Offset = animBlob1
-        blob2Offset = animBlob2
-        scale = animScale
     }
 
-    val blobAlphaMultiplier = if (isPureBlack) 0.7f else 1f
+    val blobAlphaMultiplier = if (isPureBlack) 0.65f else 1f
     val blob1Colors = remember(animatedAccent, blobAlphaMultiplier) {
-        listOf(animatedAccent.copy(alpha = 0.30f * blobAlphaMultiplier), Color.Transparent)
+        listOf(animatedAccent.copy(alpha = 0.26f * blobAlphaMultiplier), Color.Transparent)
     }
     val blob2Colors = remember(animatedSecondary, blobAlphaMultiplier) {
-        listOf(animatedSecondary.copy(alpha = 0.22f * blobAlphaMultiplier), Color.Transparent)
+        listOf(animatedSecondary.copy(alpha = 0.20f * blobAlphaMultiplier), Color.Transparent)
     }
     val blob3Colors = remember(animatedAccent, blobAlphaMultiplier) {
-        listOf(animatedAccent.copy(alpha = 0.14f * blobAlphaMultiplier), Color.Transparent)
+        listOf(animatedAccent.copy(alpha = 0.12f * blobAlphaMultiplier), Color.Transparent)
     }
 
     BoxWithConstraints(
@@ -131,7 +131,7 @@ fun WrappedBackground(
         val dotPoints = remember(widthPx, heightPx) {
             val points = ArrayList<Offset>()
             if (widthPx > 0 && heightPx > 0) {
-                val dotSpacing = 36f
+                val dotSpacing = 40f
                 for (x in 0..(widthPx / dotSpacing).toInt()) {
                     for (y in 0..(heightPx / dotSpacing).toInt()) {
                         points.add(Offset(x * dotSpacing, y * dotSpacing))
@@ -141,42 +141,48 @@ fun WrappedBackground(
             points
         }
 
-        // Animated gradient blobs drawn separately so the dot grid is not re-uploaded every frame.
+        // Animated gradient blobs drawn in their own Canvas so the dot grid stays static on the GPU.
         Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
             val height = size.height
+            val b1 = blob1State.value
+            val b2 = blob2State.value
+            val sc = scaleState.value
 
-            val b1X = width * 0.3f + sin(blob1Offset) * width * 0.18f
-            val b1Y = height * 0.2f + cos(blob1Offset) * height * 0.08f
+            val b1X = width * 0.3f + sin(b1) * width * 0.16f
+            val b1Y = height * 0.2f + cos(b1) * height * 0.08f
+            val b1Radius = width * 0.8f * sc
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = blob1Colors,
                     center = Offset(b1X, b1Y),
-                    radius = width * 0.8f * scale
+                    radius = b1Radius
                 ),
-                radius = width * 0.8f * scale,
+                radius = b1Radius,
                 center = Offset(b1X, b1Y)
             )
 
-            val b2X = width * 0.7f + cos(blob2Offset) * width * 0.18f
-            val b2Y = height * 0.8f + sin(blob2Offset) * height * 0.08f
+            val b2X = width * 0.7f + cos(b2) * width * 0.16f
+            val b2Y = height * 0.8f + sin(b2) * height * 0.08f
+            val b2Radius = width * 0.85f * sc
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = blob2Colors,
                     center = Offset(b2X, b2Y),
-                    radius = width * 0.9f * scale
+                    radius = b2Radius
                 ),
-                radius = width * 0.9f * scale,
+                radius = b2Radius,
                 center = Offset(b2X, b2Y)
             )
 
+            val b3Radius = width * 0.55f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = blob3Colors,
                     center = Offset(width * 0.1f, height * 0.9f),
-                    radius = width * 0.6f
+                    radius = b3Radius
                 ),
-                radius = width * 0.6f,
+                radius = b3Radius,
                 center = Offset(width * 0.1f, height * 0.9f)
             )
         }

@@ -6,12 +6,20 @@
 package com.music.vivi.ui.screens.wrapped
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -34,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -73,9 +82,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import com.music.vivi.R
 import com.music.vivi.ui.screens.wrapped.components.WrappedBackground
-import com.music.vivi.ui.screens.wrapped.components.WrappedEmphasizedEasing
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
-import com.music.vivi.ui.screens.wrapped.components.rememberWrappedChapterColorScheme
+import com.music.vivi.ui.screens.wrapped.components.rememberWrappedChapterColorSchemes
 import com.music.vivi.ui.screens.wrapped.pages.ConclusionPage
 import com.music.vivi.ui.screens.wrapped.pages.PlaylistPage
 import com.music.vivi.ui.screens.wrapped.pages.WrappedIntro
@@ -187,6 +195,7 @@ fun WrappedScreenContent(navController: NavController) {
             WrappedScreenType.Conclusion
         )
     }
+    val chapterSchemes = rememberWrappedChapterColorSchemes(screens)
     val pagerState = rememberPagerState(pageCount = { screens.size })
     val state by manager.state.collectAsState()
     val isMuted by audioService.isMuted.collectAsState()
@@ -221,23 +230,32 @@ fun WrappedScreenContent(navController: NavController) {
         }
     }
 
+    val currentPage = pagerState.currentPage
     val settledPage = pagerState.settledPage
-    val currentScreen = screens[pagerState.currentPage]
+    val currentScreen = screens[currentPage]
     val settledScreen = screens[settledPage]
-    val activeChapterScheme = rememberWrappedChapterColorScheme(currentScreen)
+    val activeChapterScheme = chapterSchemes.getValue(currentScreen)
     val slideSpec: FiniteAnimationSpec<Float> = if (reducedMotion) {
         snap()
     } else {
-        tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
     }
     val currentSlideSpec by rememberUpdatedState(slideSpec)
-    var isPaused by remember { mutableStateOf(false) }
+
+    var isHoldPaused by remember { mutableStateOf(false) }
+    var isManuallyPaused by remember { mutableStateOf(false) }
+    val isPaused = isHoldPaused || isManuallyPaused
     val activeProgress = remember(settledPage) { Animatable(0f) }
 
     val shouldAutoAdvance = settledScreen !is WrappedScreenType.Welcome &&
         settledScreen !is WrappedScreenType.MinutesTease &&
         settledScreen !is WrappedScreenType.Playlist &&
         settledScreen !is WrappedScreenType.Conclusion
+
+    val showBottomControls = currentScreen !is WrappedScreenType.Welcome &&
+        currentScreen !is WrappedScreenType.MinutesTease &&
+        currentScreen !is WrappedScreenType.Playlist &&
+        currentScreen !is WrappedScreenType.Conclusion
 
     LaunchedEffect(settledPage, isPaused) {
         if (!shouldAutoAdvance || isPaused) return@LaunchedEffect
@@ -263,22 +281,22 @@ fun WrappedScreenContent(navController: NavController) {
                     .pointerInput(screens.size) {
                         detectTapGestures(
                             onPress = {
-                                isPaused = true
+                                isHoldPaused = true
                                 try {
                                     tryAwaitRelease()
                                 } finally {
-                                    isPaused = false
+                                    isHoldPaused = false
                                 }
                             },
                             onTap = { offset ->
                                 val page = pagerState.currentPage
-                                if (offset.x < size.width * 0.3f) {
+                                if (offset.x < size.width * 0.28f) {
                                     if (page > 0) {
                                         scope.launch {
                                             pagerState.animateScrollToPage(page - 1, animationSpec = currentSlideSpec)
                                         }
                                     }
-                                } else if (offset.x > size.width * 0.7f) {
+                                } else if (offset.x > size.width * 0.72f) {
                                     if (page < screens.lastIndex) {
                                         scope.launch {
                                             pagerState.animateScrollToPage(page + 1, animationSpec = currentSlideSpec)
@@ -291,24 +309,25 @@ fun WrappedScreenContent(navController: NavController) {
             ) {
                 HorizontalPager(
                     state = pagerState,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     val screen = screens[page]
-                    val pageColorScheme = rememberWrappedChapterColorScheme(screen)
-                    val isVisible = pagerState.currentPage == page
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                        .absoluteValue
-                        .coerceIn(0f, 1f)
+                    val pageColorScheme = chapterSchemes.getValue(screen)
+                    val isVisible = currentPage == page
 
                     MaterialTheme(colorScheme = pageColorScheme) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                // Read pager offset only in graphicsLayer so swiping causes zero recompositions.
                                 .graphicsLayer {
-                                    val scale = 1f - (pageOffset * 0.04f)
+                                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                        .absoluteValue
+                                        .coerceIn(0f, 1f)
+                                    val scale = 1f - (pageOffset * 0.03f)
                                     scaleX = scale
                                     scaleY = scale
-                                    alpha = 1f - (pageOffset * 0.25f)
                                 }
                         ) {
                             when (screen) {
@@ -396,8 +415,14 @@ fun WrappedScreenContent(navController: NavController) {
                 ) {
                     StoryProgressBar(
                         totalSteps = screens.size,
-                        currentStep = settledPage,
-                        currentStepProgress = if (shouldAutoAdvance) activeProgress.value else 1f,
+                        currentStep = currentPage,
+                        progressProvider = {
+                            when {
+                                currentPage != settledPage -> 0f
+                                shouldAutoAdvance -> activeProgress.value
+                                else -> 1f
+                            }
+                        },
                         isPaused = isPaused,
                         reducedMotion = reducedMotion
                     )
@@ -409,12 +434,12 @@ fun WrappedScreenContent(navController: NavController) {
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                         ) {
                             Text(
-                                text = "${WrappedConstants.YEAR}",
+                                text = "${WrappedConstants.YEAR} \u2022 ${currentPage + 1}/${screens.size}",
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = FontWeight.Bold,
@@ -428,7 +453,7 @@ fun WrappedScreenContent(navController: NavController) {
                                 onClick = { audioService.toggleMute() },
                                 shapes = IconButtonDefaults.shapes(),
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
                                     contentColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 modifier = Modifier.size(48.dp)
@@ -446,7 +471,7 @@ fun WrappedScreenContent(navController: NavController) {
                                 onClick = onClose,
                                 shapes = IconButtonDefaults.shapes(),
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
                                     contentColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 modifier = Modifier.size(48.dp)
@@ -454,6 +479,92 @@ fun WrappedScreenContent(navController: NavController) {
                                 Icon(
                                     painter = painterResource(R.drawable.close),
                                     contentDescription = stringResource(R.string.close),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Intuitive Floating M3E Story Controls Pill on non-CTA slides
+                AnimatedVisibility(
+                    visible = showBottomControls,
+                    enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                        ) { it / 2 },
+                    exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .safeDrawingPadding()
+                        .padding(bottom = 16.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (currentPage > 0) {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(currentPage - 1, animationSpec = currentSlideSpec)
+                                        }
+                                    }
+                                },
+                                enabled = currentPage > 0,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_nav_chevron_left),
+                                    contentDescription = stringResource(R.string.previous),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            FilledTonalIconButton(
+                                onClick = { isManuallyPaused = !isManuallyPaused },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = if (isPaused) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    },
+                                    contentColor = if (isPaused) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    }
+                                ),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (isPaused) R.drawable.play else R.drawable.pause),
+                                    contentDescription = stringResource(if (isPaused) R.string.play else R.string.pause),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    if (currentPage < screens.lastIndex) {
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(currentPage + 1, animationSpec = currentSlideSpec)
+                                        }
+                                    }
+                                },
+                                enabled = currentPage < screens.lastIndex,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_nav_chevron_right),
+                                    contentDescription = stringResource(R.string.next),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -470,18 +581,18 @@ fun WrappedScreenContent(navController: NavController) {
 private fun StoryProgressBar(
     totalSteps: Int,
     currentStep: Int,
-    currentStepProgress: Float,
+    progressProvider: () -> Float,
     isPaused: Boolean,
     reducedMotion: Boolean
 ) {
     val heightSpec: FiniteAnimationSpec<Dp> = if (reducedMotion) {
         snap()
     } else {
-        tween(durationMillis = 220, easing = WrappedEmphasizedEasing)
+        tween(durationMillis = 200, easing = FastOutSlowInEasing)
     }
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
-    val completedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-    val activeColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isPaused) 0.65f else 1f)
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
+    val completedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+    val activeColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isPaused) 0.60f else 1f)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -495,11 +606,6 @@ private fun StoryProgressBar(
                 animationSpec = heightSpec,
                 label = "progressHeight"
             )
-            val fillFraction = when {
-                index < currentStep -> 1f
-                isActive -> currentStepProgress.coerceIn(0f, 1f)
-                else -> 0f
-            }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -511,7 +617,11 @@ private fun StoryProgressBar(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = fillFraction
+                            scaleX = when {
+                                index < currentStep -> 1f
+                                isActive -> progressProvider().coerceIn(0f, 1f)
+                                else -> 0f
+                            }
                             transformOrigin = TransformOrigin(0f, 0.5f)
                         }
                         .background(if (isActive) activeColor else completedColor)

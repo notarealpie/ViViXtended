@@ -5,12 +5,13 @@
 
 package com.music.vivi.ui.screens.wrapped.pages
 
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.music.vivi.R
 import com.music.vivi.db.entities.SongWithStats
 import com.music.vivi.ui.screens.wrapped.components.WrappedTop5Item
@@ -32,8 +33,8 @@ fun WrappedTop5SongsScreen(topSongs: List<SongWithStats>, isVisible: Boolean) {
                 imageContentDescription = albumArtDesc
             )
         },
-        artworkShape = MaterialShapes.Sunny.toShape(),
-        sealShape = CircleShape,
+        artworkShape = RoundedCornerShape(14.dp),
+        sealShape = MaterialShapes.Sunny.toShape(),
         fallbackIconRes = R.drawable.music_note,
         isVisible = isVisible
     )

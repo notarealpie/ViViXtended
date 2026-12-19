@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.wrapped.pages
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
@@ -21,8 +22,8 @@ fun WrappedTopArtistScreen(topArtist: Artist?, isVisible: Boolean) {
         title = stringResource(id = R.string.wrapped_top_artist_title),
         imageUrl = topArtist?.artist?.thumbnailUrl,
         imageContentDescription = stringResource(id = R.string.wrapped_top_artist_image_content_description),
-        artworkShape = MaterialShapes.Clover8Leaf.toShape(),
-        sealShape = MaterialShapes.Cookie4Sided.toShape(),
+        artworkShape = CircleShape,
+        sealShape = MaterialShapes.Clover8Leaf.toShape(),
         fallbackIconRes = R.drawable.person,
         heading = topArtist?.artist?.name ?: stringResource(id = R.string.wrapped_no_data),
         detail = stringResource(

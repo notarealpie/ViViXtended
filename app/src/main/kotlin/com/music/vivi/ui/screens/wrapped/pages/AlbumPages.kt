@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.wrapped.pages
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.music.vivi.R
 import com.music.vivi.db.entities.Album
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpotlightPage
@@ -60,8 +62,8 @@ fun WrappedTopAlbumScreen(topAlbum: Album?, isVisible: Boolean) {
         title = stringResource(R.string.wrapped_top_album_title),
         imageUrl = topAlbum?.thumbnailUrl?.resize(512, 512),
         imageContentDescription = stringResource(R.string.album_art_for, topAlbum?.title.orEmpty()),
-        artworkShape = MaterialShapes.Arch.toShape(),
-        sealShape = MaterialShapes.Cookie7Sided.toShape(),
+        artworkShape = RoundedCornerShape(28.dp),
+        sealShape = MaterialShapes.Arch.toShape(),
         fallbackIconRes = R.drawable.album,
         heading = topAlbum?.title ?: stringResource(id = R.string.wrapped_no_data),
         detail = stringResource(R.string.wrapped_album_listening_time, topAlbum?.timeListened?.div(60000) ?: 0),
@@ -84,8 +86,8 @@ fun WrappedTop5AlbumsScreen(topAlbums: List<Album>, isVisible: Boolean) {
                 imageContentDescription = stringResource(R.string.album_art_for, album.title)
             )
         },
-        artworkShape = MaterialShapes.Arch.toShape(),
-        sealShape = MaterialShapes.Cookie7Sided.toShape(),
+        artworkShape = RoundedCornerShape(14.dp),
+        sealShape = MaterialShapes.Arch.toShape(),
         fallbackIconRes = R.drawable.album,
         isVisible = isVisible
     )

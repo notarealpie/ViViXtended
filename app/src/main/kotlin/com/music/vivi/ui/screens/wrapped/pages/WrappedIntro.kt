@@ -6,8 +6,6 @@
 package com.music.vivi.ui.screens.wrapped.pages
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
@@ -39,7 +37,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,15 +47,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.vivi.R
 import com.music.vivi.ui.component.rememberMorphingArtworkShape
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
 import com.music.vivi.ui.screens.wrapped.components.AutoResizingText
-import com.music.vivi.ui.screens.wrapped.components.WrappedEmphasizedEasing
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
+import com.music.vivi.ui.screens.wrapped.components.wrappedEffectsSpec
+import com.music.vivi.ui.screens.wrapped.components.wrappedScaleSpec
+import com.music.vivi.ui.screens.wrapped.components.wrappedSpatialSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
 import kotlinx.coroutines.delay
 
@@ -69,16 +68,23 @@ fun WrappedIntro(
     onNext: () -> Unit
 ) {
     val reducedMotion = rememberReducedMotion()
-    var visible by remember { mutableStateOf(false) }
+    var revealStage by remember { mutableIntStateOf(0) }
 
-    val enterSpatial = if (reducedMotion) snap<IntOffset>() else tween(durationMillis = 360, easing = WrappedEmphasizedEasing)
-    val enterScale = if (reducedMotion) snap<Float>() else tween(durationMillis = 380, easing = WrappedEmphasizedEasing)
-    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 280, easing = WrappedEmphasizedEasing)
+    val enterSpatial = wrappedSpatialSpec(reducedMotion)
+    val enterScale = wrappedScaleSpec(reducedMotion)
+    val enterEffects = wrappedEffectsSpec(reducedMotion)
 
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
-            if (!reducedMotion) delay(60)
-            visible = true
+    LaunchedEffect(isVisible, reducedMotion) {
+        if (!isVisible) return@LaunchedEffect
+        if (reducedMotion) {
+            revealStage = 3
+        } else if (revealStage < 3) {
+            delay(40)
+            revealStage = 1
+            delay(65)
+            revealStage = 2
+            delay(75)
+            revealStage = 3
         }
     }
 
@@ -106,8 +112,8 @@ fun WrappedIntro(
                 verticalArrangement = Arrangement.Center
             ) {
                 AnimatedVisibility(
-                    visible = visible,
-                    enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.9f, animationSpec = enterScale)
+                    visible = revealStage >= 1,
+                    enter = fadeIn(enterEffects) + scaleIn(initialScale = 0.90f, animationSpec = enterScale)
                 ) {
                     Box(
                         modifier = Modifier
@@ -129,8 +135,8 @@ fun WrappedIntro(
                 Spacer(modifier = Modifier.height(WrappedSpacing.Lg))
 
                 AnimatedVisibility(
-                    visible = visible,
-                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 16 }
+                    visible = revealStage >= 1,
+                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 12 }
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -152,8 +158,8 @@ fun WrappedIntro(
                 Spacer(modifier = Modifier.height(WrappedSpacing.Md))
 
                 AnimatedVisibility(
-                    visible = visible,
-                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
+                    visible = revealStage >= 2,
+                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 16 }
                 ) {
                     AutoResizingText(
                         text = stringResource(id = R.string.wrapped_intro_title),
@@ -169,8 +175,8 @@ fun WrappedIntro(
                 Spacer(modifier = Modifier.height(WrappedSpacing.Sm))
 
                 AnimatedVisibility(
-                    visible = visible,
-                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 18 }
+                    visible = revealStage >= 2,
+                    enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 14 }
                 ) {
                     Text(
                         text = stringResource(id = R.string.wrapped_intro_subtitle),
@@ -183,8 +189,8 @@ fun WrappedIntro(
             }
 
             AnimatedVisibility(
-                visible = visible,
-                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 24 },
+                visible = revealStage >= 3,
+                enter = fadeIn(enterEffects) + slideInVertically(enterSpatial) { 20 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = WrappedSpacing.Xxl)

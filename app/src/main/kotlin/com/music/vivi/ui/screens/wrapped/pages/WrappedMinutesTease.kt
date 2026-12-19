@@ -6,8 +6,6 @@
 package com.music.vivi.ui.screens.wrapped.pages
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -23,8 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import com.music.vivi.ui.screens.wrapped.MessagePair
-import com.music.vivi.ui.screens.wrapped.components.WrappedEmphasizedEasing
 import com.music.vivi.ui.screens.wrapped.components.WrappedPageContainer
+import com.music.vivi.ui.screens.wrapped.components.wrappedEffectsSpec
+import com.music.vivi.ui.screens.wrapped.components.wrappedScaleSpec
 import com.music.vivi.ui.utils.rememberReducedMotion
 import kotlinx.coroutines.delay
 
@@ -46,8 +45,8 @@ fun WrappedMinutesTease(
         }
     }
 
-    val enterEffects = if (reducedMotion) snap<Float>() else tween(durationMillis = 300, easing = WrappedEmphasizedEasing)
-    val enterScale = if (reducedMotion) snap<Float>() else tween(durationMillis = 360, easing = WrappedEmphasizedEasing)
+    val enterEffects = wrappedEffectsSpec(reducedMotion)
+    val enterScale = wrappedScaleSpec(reducedMotion)
 
     WrappedPageContainer {
         AnimatedContent(
