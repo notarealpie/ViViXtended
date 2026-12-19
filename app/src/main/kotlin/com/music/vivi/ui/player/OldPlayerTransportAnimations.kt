@@ -5,7 +5,6 @@
 
 package com.music.vivi.ui.player
 
-import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationState
@@ -38,11 +37,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,11 +56,21 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.vivi.R
+import com.music.vivi.ui.utils.rememberReducedMotion
 
 private fun smoothStep(t: Float): Float {
     val x = t.coerceIn(0f, 1f)
     return x * x * (3f - 2f * x)
 }
+
+private class SkipSplit(
+    val back: Path,
+    val front: Path,
+    val backCenter: Offset,
+    val frontCenter: Offset,
+    val ox: Float,
+    val oy: Float,
+)
 
 private fun Modifier.observePress(enabled: Boolean, onPressedChange: (Boolean) -> Unit): Modifier =
     pointerInput(enabled) {
@@ -121,49 +129,72 @@ fun OldPlayerPlayPauseIcon(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val phase = remember { Animatable(if (isPlaying) 1f else 0f, visibilityThreshold = 0.0001f) }
-    LaunchedEffect(isPlaying) {
-        phase.animateTo(
-            targetValue = if (isPlaying) 1f else 0f,
-            animationSpec = spring(dampingRatio = 0.68f, stiffness = 170f, visibilityThreshold = 0.0001f),
-        )
+    val reducedMotion = rememberReducedMotion()
+    val phase = remember { Animatable(if (isPlaying) 1f else 0f, visibilityThreshold = 0.001f) }
+    LaunchedEffect(isPlaying, reducedMotion) {
+        val target = if (isPlaying) 1f else 0f
+        if (reducedMotion) {
+            phase.snapTo(target)
+        } else {
+            phase.animateTo(
+                targetValue = target,
+                animationSpec = spring(
+                    dampingRatio = 0.78f,
+                    stiffness = 420f,
+                    visibilityThreshold = 0.001f,
+                ),
+            )
+        }
     }
 
     var pressed by remember { mutableStateOf(false) }
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = tween(100, easing = LinearOutSlowInEasing),
+    val pressScale = animateFloatAsState(
+        targetValue = if (pressed && !reducedMotion) 0.90f else 1f,
+        animationSpec = tween(90, easing = LinearOutSlowInEasing),
         label = "oldPlayPausePress",
     )
 
     val playPainter = painterResource(R.drawable.ic_player_play)
     val pausePainter = painterResource(R.drawable.ic_player_pause)
+    val tintFilter = remember(color) { ColorFilter.tint(color) }
 
     Box(
         modifier = modifier
             .observePress(true) { pressed = it }
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale },
+            .graphicsLayer {
+                val s = pressScale.value
+                scaleX = s
+                scaleY = s
+            },
     ) {
-        for (isPause in listOf(false, true)) {
-            Image(
-                painter = if (isPause) pausePainter else playPainter,
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(color),
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        val weight = if (isPause) phase.value else 1f - phase.value
-                        alpha = smoothStep(weight)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val r = size.width * 0.16f * (1f - weight.coerceIn(0f, 1f))
-                            renderEffect = if (alpha > 0f && r > 0f) BlurEffect(r, r, TileMode.Decal) else null
-                        }
-                        val s = weight.coerceIn(0.35f, 1.08f)
-                        scaleX = s
-                        scaleY = s
-                    },
-            )
-        }
+        Image(
+            painter = playPainter,
+            contentDescription = null,
+            colorFilter = tintFilter,
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    val weight = 1f - phase.value
+                    alpha = smoothStep(weight)
+                    val s = (0.55f + 0.45f * weight).coerceIn(0.45f, 1.06f)
+                    scaleX = s
+                    scaleY = s
+                },
+        )
+        Image(
+            painter = pausePainter,
+            contentDescription = null,
+            colorFilter = tintFilter,
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    val weight = phase.value
+                    alpha = smoothStep(weight)
+                    val s = (0.55f + 0.45f * weight).coerceIn(0.45f, 1.06f)
+                    scaleX = s
+                    scaleY = s
+                },
+        )
     }
 }
 
@@ -187,16 +218,21 @@ fun OldPlayerSkipButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = rememberReducedMotion()
     var cycles by remember { mutableStateOf(AnimationState(0f)) }
     var targetCycles by remember { mutableFloatStateOf(0f) }
     var taps by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(taps) {
+    LaunchedEffect(taps, reducedMotion) {
         val distance = targetCycles - cycles.value
         if (distance > 0f) {
+            if (reducedMotion) {
+                cycles = AnimationState(targetCycles)
+                return@LaunchedEffect
+            }
             val continuing = !cycles.isFinished
-            val velocity = if (continuing && cycles.velocity > 0f) cycles.velocity else distance * 1000f / 600f
-            val duration = minOf(600, (2f * distance * 1000f / velocity).toInt()).coerceAtLeast(1)
+            val velocity = if (continuing && cycles.velocity > 0f) cycles.velocity else distance * 1000f / 420f
+            val duration = minOf(420, (2f * distance * 1000f / velocity).toInt()).coerceAtLeast(1)
             val slope = (velocity * duration / (distance * 1000f)).coerceIn(0f, 2f)
             cycles.animateTo(
                 targetValue = targetCycles,
@@ -210,13 +246,14 @@ fun OldPlayerSkipButton(
     }
 
     val vector = ImageVector.vectorResource(iconRes)
+    val tintFilter = remember(color) { ColorFilter.tint(color) }
     val split = remember(vector) {
         findSkipPath(vector.root)?.let { (nodes, ox, oy) ->
             val cut = nodes.indexOfLast { it is PathNode.MoveTo }
             if (cut > 0) {
                 val back = nodes.subList(0, cut).toPath()
                 val front = nodes.subList(cut, nodes.size).toPath()
-                listOf(back, front, back.getBounds().center, front.getBounds().center, ox, oy)
+                SkipSplit(back, front, back.getBounds().center, front.getBounds().center, ox, oy)
             } else null
         }
     }
@@ -242,19 +279,12 @@ fun OldPlayerSkipButton(
         Image(
             painter = painterResource(iconRes),
             contentDescription = null,
-            colorFilter = ColorFilter.tint(color),
+            colorFilter = tintFilter,
             modifier = modifier.drawWithContent {
                 val p = cycles.value % 1f
                 if (split == null || p == 0f || p >= 0.90f) {
                     drawContent()
                 } else {
-                    val back = split[0] as androidx.compose.ui.graphics.Path
-                    val front = split[1] as androidx.compose.ui.graphics.Path
-                    val backCenter = split[2] as Offset
-                    val frontCenter = split[3] as Offset
-                    val ox = split[4] as Float
-                    val oy = split[5] as Float
-
                     val frontT = (p / 0.35f).coerceIn(0f, 1f)
                     val frontScale = 1f - smoothStep(frontT)
                     val travelT = (p / 0.90f).coerceIn(0f, 1f)
@@ -262,17 +292,22 @@ fun OldPlayerSkipButton(
                     val newGrowth = smoothStep((p - 0.28f) / 0.62f)
 
                     scale(size.width / vector.viewportWidth, size.height / vector.viewportHeight, Offset.Zero) {
-                        translate(ox, oy) {
+                        translate(split.ox, split.oy) {
                             if (frontScale > 0f) {
-                                scale(frontScale, pivot = frontCenter) {
-                                    drawPath(front, color, alpha = 1f - smoothStep(frontT * frontT))
+                                scale(frontScale, pivot = split.frontCenter) {
+                                    drawPath(split.front, color, alpha = 1f - smoothStep(frontT * frontT))
                                 }
                             }
-                            translate((frontCenter.x - backCenter.x) * travel, (frontCenter.y - backCenter.y) * travel) {
-                                drawPath(back, color)
+                            translate(
+                                (split.frontCenter.x - split.backCenter.x) * travel,
+                                (split.frontCenter.y - split.backCenter.y) * travel,
+                            ) {
+                                drawPath(split.back, color)
                             }
                             if (newGrowth > 0f) {
-                                scale(newGrowth, pivot = backCenter) { drawPath(back, color, alpha = newGrowth) }
+                                scale(newGrowth, pivot = split.backCenter) {
+                                    drawPath(split.back, color, alpha = newGrowth)
+                                }
                             }
                         }
                     }
