@@ -786,28 +786,31 @@ private fun formatGitHubDate(githubDate: String): String = try {
     githubDate
 }
 
+private fun compareBaseVersion(a: String, b: String): Int {
+    val aParts = a.removePrefix("b").removePrefix("v").substringBefore("-r").split(".").map { it.toIntOrNull() ?: 0 }
+    val bParts = b.removePrefix("b").removePrefix("v").substringBefore("-r").split(".").map { it.toIntOrNull() ?: 0 }
+    for (i in 0 until maxOf(aParts.size, bParts.size)) {
+        val diff = aParts.getOrElse(i) { 0 } - bParts.getOrElse(i) { 0 }
+        if (diff != 0) return diff
+    }
+    return 0
+}
+
 // Robust version comparison: returns true if latestVersion > currentVersion
-fun isNewerVersion(latestVersion: String, currentVersion: String): Boolean {
+fun isNewerVersion(latestVersion: String, currentVersion: String, preferBeta: Boolean = false): Boolean {
+    val baseCmp = compareBaseVersion(latestVersion, currentVersion)
+    if (baseCmp != 0) return baseCmp > 0
+
     val latestRun = Regex("-r(\\d+)").find(latestVersion)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     val currentRun = Regex("-r(\\d+)").find(currentVersion)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
-    val latestBase = latestVersion.removePrefix("b").removePrefix("v").substringBefore("-r")
-    val currentBase = currentVersion.removePrefix("b").removePrefix("v").substringBefore("-r")
-
-    val latestParts = latestBase.split(".").map { it.toIntOrNull() ?: 0 }
-    val currentParts = currentBase.split(".").map { it.toIntOrNull() ?: 0 }
-
-    for (i in 0 until maxOf(latestParts.size, currentParts.size)) {
-        val latest = latestParts.getOrElse(i) { 0 }
-        val current = currentParts.getOrElse(i) { 0 }
-        when {
-            latest > current -> return true
-            latest < current -> return false
-        }
-    }
-
     val latestIsBeta = latestVersion.startsWith("b", ignoreCase = true)
     val currentIsBeta = currentVersion.startsWith("b", ignoreCase = true)
+    if (preferBeta) {
+        if (latestIsBeta != currentIsBeta) return latestIsBeta && latestRun > currentRun
+        return latestRun > currentRun
+    }
+
     if (currentIsBeta && !latestIsBeta) return true
     if (!currentIsBeta && latestIsBeta) return false
 
@@ -838,7 +841,7 @@ suspend fun checkForUpdate(
     withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url(AppRepository.RELEASES_API_URL)
+                .url("${AppRepository.RELEASES_API_URL}?per_page=100")
                 .header("User-Agent", "ViViX-Updater")
                 .header("Accept", "application/vnd.github+json")
                 .build()
@@ -861,7 +864,7 @@ suspend fun checkForUpdate(
             }
 
             var bestStableRelease: JSONObject? = null
-            var bestOverallRelease: JSONObject? = null
+            var bestBetaRelease: JSONObject? = null
 
             for (i in 0 until releases.length()) {
                 val release = releases.optJSONObject(i) ?: continue
@@ -871,22 +874,48 @@ suspend fun checkForUpdate(
                 if (findApkAsset(release, expectedApkName) == null) continue
                 val isBeta = tagName.startsWith("b", ignoreCase = true)
 
-                if (!isBeta) {
+                if (isBeta) {
+                    if (bestBetaRelease == null || isNewerVersion(tagName, bestBetaRelease.getString("tag_name"), preferBeta = true)) {
+                        bestBetaRelease = release
+                    }
+                } else {
                     if (bestStableRelease == null || isNewerVersion(tagName, bestStableRelease.getString("tag_name"))) {
                         bestStableRelease = release
                     }
                 }
-
-                if (bestOverallRelease == null || isNewerVersion(tagName, bestOverallRelease.getString("tag_name"))) {
-                    bestOverallRelease = release
-                }
             }
 
-            val targetRelease = if (betaEnabled) bestOverallRelease else bestStableRelease
+            val targetRelease = if (betaEnabled) {
+                when {
+                    bestBetaRelease == null -> bestStableRelease
+                    bestStableRelease == null -> bestBetaRelease
+                    else -> {
+                        val baseCmp = compareBaseVersion(
+                            bestBetaRelease.getString("tag_name"),
+                            bestStableRelease.getString("tag_name"),
+                        )
+                        when {
+                            baseCmp > 0 -> bestBetaRelease
+                            baseCmp < 0 -> bestStableRelease
+                            else -> {
+                                val betaPublished = runCatching { Instant.parse(bestBetaRelease.optString("published_at")) }.getOrNull()
+                                val stablePublished = runCatching { Instant.parse(bestStableRelease.optString("published_at")) }.getOrNull()
+                                if (betaPublished != null && stablePublished != null && stablePublished.isAfter(betaPublished)) {
+                                    bestStableRelease
+                                } else {
+                                    bestBetaRelease
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                bestStableRelease
+            }
 
             if (targetRelease != null) {
                 val targetTagName = targetRelease.getString("tag_name")
-                val isNewer = isNewerVersion(targetTagName, currentVersion)
+                val isNewer = isNewerVersion(targetTagName, currentVersion, preferBeta = betaEnabled)
 
                 val currentIsBeta = currentVersion.startsWith("b", ignoreCase = true)
                 val targetIsStable = targetTagName.startsWith("v", ignoreCase = true)
@@ -895,7 +924,11 @@ suspend fun checkForUpdate(
                 val targetClean = targetTagName.removePrefix("b").removePrefix("v")
                 val isDifferentVersion = currentClean != targetClean
 
-                var shouldShow = isNewer
+                val targetIsNewerStableRelease = betaEnabled && bestBetaRelease != null &&
+                    targetRelease === bestStableRelease && currentIsBeta &&
+                    compareBaseVersion(targetTagName, currentVersion) == 0
+
+                var shouldShow = isNewer || targetIsNewerStableRelease
                 if (!shouldShow && !betaEnabled) {
                     if (currentIsBeta && targetIsStable) {
                         shouldShow = true

@@ -27,6 +27,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -82,8 +83,10 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.MoreExecutors
 import com.music.innertube.SmartDns
 import com.music.innertube.YouTube
@@ -756,16 +759,68 @@ class MusicService :
             reportException(e)
         }
 
+        val defaultNotificationProvider = DefaultMediaNotificationProvider(
+            this,
+            { NOTIFICATION_ID },
+            CHANNEL_ID,
+            R.string.music_player
+        ).apply {
+            setSmallIcon(R.drawable.vivimusicnotification)
+        }
+        // Workaround for Media3 #3270: async artwork callbacks bypass onUpdateNotification()
+        // and can call startForegroundService() from the background on Android 12+.
         setMediaNotificationProvider(
-            DefaultMediaNotificationProvider(
-                this,
-                { NOTIFICATION_ID },
-                CHANNEL_ID,
-                R.string.music_player
-            )
-                .apply {
-                    setSmallIcon(R.drawable.vivimusicnotification)
-                },
+            object : MediaNotification.Provider {
+                private val mainHandler = Handler(Looper.getMainLooper())
+
+                override fun createNotification(
+                    mediaSession: MediaSession,
+                    mediaButtonPreferences: ImmutableList<CommandButton>,
+                    actionFactory: MediaNotification.ActionFactory,
+                    onNotificationChangedCallback: MediaNotification.Provider.Callback,
+                ): MediaNotification = defaultNotificationProvider.createNotification(
+                    mediaSession,
+                    mediaButtonPreferences,
+                    actionFactory,
+                    MediaNotification.Provider.Callback { updatedNotification ->
+                        val dispatch = Runnable {
+                            try {
+                                onNotificationChangedCallback.onNotificationChanged(updatedNotification)
+                            } catch (e: Exception) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                    e is ForegroundServiceStartNotAllowedException
+                                ) {
+                                    Timber.tag(TAG).w(
+                                        e,
+                                        "Async notification update blocked from starting foreground service"
+                                    )
+                                    if (isRunning) {
+                                        runCatching {
+                                            getSystemService(NotificationManager::class.java)
+                                                ?.notify(updatedNotification.notificationId, updatedNotification.notification)
+                                        }.onFailure { notifyError ->
+                                            Timber.tag(TAG).w(notifyError, "Fallback notification notify failed")
+                                        }
+                                    }
+                                } else {
+                                    throw e
+                                }
+                            }
+                        }
+                        if (Looper.myLooper() == Looper.getMainLooper()) {
+                            dispatch.run()
+                        } else {
+                            mainHandler.post(dispatch)
+                        }
+                    },
+                )
+
+                override fun handleCustomCommand(
+                    session: MediaSession,
+                    action: String,
+                    extras: Bundle,
+                ): Boolean = defaultNotificationProvider.handleCustomCommand(session, action, extras)
+            },
         )
         player = createExoPlayer()
         player.addListener(this@MusicService)
