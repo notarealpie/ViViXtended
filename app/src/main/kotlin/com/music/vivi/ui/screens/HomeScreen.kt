@@ -1008,7 +1008,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(start = 28.dp, end = 16.dp)
                             ) {
                                 Text(
-                                    text = "${WrappedConstants.YEAR} WRAPPED",
+                                    text = "${WrappedConstants.YEAR} Wrapped",
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = rememberDownloadedOrDefaultFont(AppFont.OUTFIT),

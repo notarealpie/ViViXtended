@@ -42,7 +42,6 @@ import com.music.vivi.db.entities.SpeedDialItem
 import com.music.vivi.extensions.filterVideoSongs
 import com.music.vivi.extensions.toEnum
 import com.music.vivi.models.SimilarRecommendation
-import com.music.vivi.ui.screens.wrapped.WrappedAudioService
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
 import com.music.vivi.ui.screens.wrapped.WrappedManager
 import com.music.vivi.utils.SyncUtils
@@ -91,7 +90,6 @@ class HomeViewModel @Inject constructor(
     val database: MusicDatabase,
     val syncUtils: SyncUtils,
     val wrappedManager: WrappedManager,
-    private val wrappedAudioService: WrappedAudioService,
     val announcementRepository: AnnouncementRepository,
 ) : ViewModel() {
     val isRefreshing = MutableStateFlow(false)
@@ -1059,12 +1057,6 @@ class HomeViewModel @Inject constructor(
                 if (shouldShow && !wrappedManager.state.value.isDataReady) {
                     try {
                         wrappedManager.prepare()
-                        val state = wrappedManager.state.first { it.isDataReady }
-                        val trackMap = state.trackMap
-                        if (trackMap.isNotEmpty()) {
-                            val firstTrackId = trackMap.entries.first().value
-                            wrappedAudioService.prepareTrack(firstTrackId)
-                        }
                     } catch (e: Exception) {
                         reportException(e)
                     }
@@ -1114,10 +1106,5 @@ class HomeViewModel @Inject constructor(
                     }
                 }
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        wrappedAudioService.release()
     }
 }

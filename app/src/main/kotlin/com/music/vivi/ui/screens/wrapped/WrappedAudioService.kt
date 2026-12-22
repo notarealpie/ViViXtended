@@ -9,18 +9,24 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
 import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.vivi.R
 import com.music.vivi.constants.AudioQuality
+import com.music.vivi.constants.AudioQualityKey
 import com.music.vivi.utils.YTPlayerUtils
 import com.music.vivi.utils.dataStore
-import com.music.vivi.utils.get
+import com.music.vivi.utils.getAsync
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -31,193 +37,141 @@ import java.util.concurrent.ConcurrentHashMap
 class WrappedAudioService(
     private val context: Context,
 ) {
-    private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    private var player: ExoPlayer? = null
-    private var preloadedPlayer: ExoPlayer? = null
-    private var preloadedMediaId: String? = null
-    private var playbackJob: Job? = null
-    private var preloadJob: Job? = null
     private val uriCache = ConcurrentHashMap<String, Uri>()
-    private val prefetchJobs = ConcurrentHashMap<String, Job>()
+    private var player: ExoPlayer? = null
+    private var playbackJob: Job? = null
+    private var currentTrackId: String? = null
+    private var isPausedExternally = false
 
     private val _isMuted = MutableStateFlow(true)
     val isMuted = _isMuted.asStateFlow()
 
-    private fun createPlayer(): ExoPlayer = ExoPlayer.Builder(context).build().apply {
-        volume = if (_isMuted.value) 0f else 1f
-        addListener(object : Player.Listener {
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                Timber.tag("WrappedAudioService").e(error, "Player error")
-            }
-        })
-    }
+    private var pendingPreviewSeek = false
 
-    private fun initPlayer() {
-        if (player == null) {
-            player = createPlayer()
-        }
-    }
-
-    fun toggleMute() {
-        _isMuted.value = !_isMuted.value
-        val vol = if (_isMuted.value) 0f else 1f
-        player?.volume = vol
-        preloadedPlayer?.volume = vol
-    }
-
-    fun prefetchTracks(songIds: Collection<String?>) {
-        songIds.filterNotNull().distinct().forEach { songId ->
-            if (uriCache.containsKey(songId) || prefetchJobs.containsKey(songId)) return@forEach
-            prefetchJobs[songId] = scope.launch {
-                try {
-                    getSongUri(songId)
-                } finally {
-                    prefetchJobs.remove(songId)
-                }
-            }
-        }
-    }
-
-    fun preloadNext(songId: String?) {
-        val targetMediaId = songId ?: "fallback"
-        if (player?.currentMediaItem?.mediaId == targetMediaId || preloadedMediaId == targetMediaId) {
-            return
-        }
-        preloadJob?.cancel()
-        preloadJob = scope.launch {
-            try {
-                val songUri = getSongUri(songId)
-                withContext(Dispatchers.Main) {
-                    if (preloadedPlayer == null) {
-                        preloadedPlayer = createPlayer()
+    private suspend fun ensurePlayer(): ExoPlayer = withContext(Dispatchers.Main.immediate) {
+        player ?: ExoPlayer.Builder(context.applicationContext).build().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                /* handleAudioFocus = */ true,
+            )
+            repeatMode = Player.REPEAT_MODE_ONE
+            volume = if (_isMuted.value) 0f else 1f
+            addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY && pendingPreviewSeek) {
+                        pendingPreviewSeek = false
+                        val targetMs = if (duration > PREVIEW_MIN_DURATION_MS) PREVIEW_START_MS else 0L
+                        if (targetMs > 0L) seekTo(targetMs)
                     }
-                    val nextPlayer = preloadedPlayer ?: return@withContext
-                    val mediaItem = MediaItem.Builder()
-                        .setUri(songUri)
-                        .setMediaId(targetMediaId)
-                        .build()
-                    nextPlayer.playWhenReady = false
-                    nextPlayer.setMediaItem(mediaItem)
-                    nextPlayer.prepare()
-                    if (songId != null && songId != "2-p9DM2Xvsc") {
-                        nextPlayer.seekTo(30_000)
-                    } else {
-                        nextPlayer.seekTo(0)
-                    }
-                    preloadedMediaId = targetMediaId
                 }
-            } catch (e: Exception) {
-                Timber.tag("WrappedAudioService").e(e, "Error preloading next track")
-            }
-        }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    Timber.tag("WrappedAudioService").w(error, "Wrapped audio playback error")
+                }
+            })
+        }.also { player = it }
     }
 
-    suspend fun prepareTrack(songId: String?) {
-        initPlayer()
-        val songUri = getSongUri(songId)
-        withContext(Dispatchers.Main) {
-            val mediaItem = MediaItem.Builder()
-                .setUri(songUri)
-                .setMediaId(songId ?: "fallback")
-                .build()
-            player?.setMediaItem(mediaItem)
-            player?.prepare()
+    fun toggleMute(): Boolean {
+        val nextMuted = !_isMuted.value
+        _isMuted.value = nextMuted
+        scope.launch {
+            player?.volume = if (nextMuted) 0f else 1f
         }
+        return nextMuted
     }
 
     fun playTrack(songId: String?) {
-        val targetMediaId = songId ?: "fallback"
-        if (player?.currentMediaItem?.mediaId == targetMediaId) {
-            Timber.tag("WrappedAudioService").d("Track $targetMediaId is already loaded or playing.")
-            if (player?.isPlaying == false) player?.play()
+        val targetId = songId ?: FALLBACK_ID
+        if (currentTrackId == targetId) {
+            if (!isPausedExternally && player?.isPlaying == false) {
+                player?.play()
+            }
             return
         }
-
-        // Instant swap if the track was already pre-buffered in preloadedPlayer
-        if (preloadedMediaId == targetMediaId && preloadedPlayer != null) {
-            playbackJob?.cancel()
-            val oldPlayer = player
-            oldPlayer?.pause()
-            player = preloadedPlayer
-            preloadedPlayer = oldPlayer
-            preloadedMediaId = oldPlayer?.currentMediaItem?.mediaId
-            player?.volume = if (_isMuted.value) 0f else 1f
-            player?.play()
-            return
-        }
-
+        currentTrackId = targetId
         playbackJob?.cancel()
         playbackJob = scope.launch {
             try {
-                prepareTrack(songId)
-                withContext(Dispatchers.Main) {
-                    if (songId != null && songId != "2-p9DM2Xvsc") {
-                        player?.seekTo(30_000)
-                    } else {
-                        player?.seekTo(0)
-                    }
-                    player?.play()
-                    player?.volume = if (_isMuted.value) 0f else 1f
+                val uri = resolveUri(songId)
+                val exo = ensurePlayer()
+                val mediaItem = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMediaId(targetId)
+                    .build()
+                pendingPreviewSeek = songId != null && !uri.scheme.equals("android.resource", ignoreCase = true)
+                exo.setMediaItem(mediaItem)
+                exo.prepare()
+                exo.volume = if (_isMuted.value) 0f else 1f
+                if (!isPausedExternally) {
+                    exo.play()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Timber.tag("WrappedAudioService").e(e, "Error during playback preparation")
+                Timber.tag("WrappedAudioService").w(e, "Failed to play Wrapped track $targetId")
             }
         }
     }
 
-    private suspend fun getSongUri(songId: String?): Uri {
-        val fallbackUri = "android.resource://${context.packageName}/${R.raw.wrapped_theme}".toUri()
-        if (songId == null) {
-            Timber.tag("WrappedAudio").i("No song ID provided, using fallback audio.")
-            return fallbackUri
+    fun setPaused(paused: Boolean) {
+        isPausedExternally = paused
+        if (paused) {
+            player?.pause()
+        } else if (!_isMuted.value) {
+            player?.play()
         }
-        uriCache[songId]?.let { return it }
-
-        return try {
-            val audioQuality = context.dataStore.get(com.music.vivi.constants.AudioQualityKey).let {
-                AudioQuality.valueOf(it ?: AudioQuality.AUTO.name)
-            }
-            val playbackData = withContext(Dispatchers.IO) {
-                YTPlayerUtils.playerResponseForPlayback(
-                    videoId = songId,
-                    audioQuality = audioQuality,
-                    connectivityManager = connectivityManager,
-                ).getOrNull()
-            }
-            val streamUrl = playbackData?.streamUrl
-            if (streamUrl.isNullOrBlank()) {
-                Timber.tag("WrappedAudio")
-                    .w("Resolved URL for $songId is null or blank. Using fallback.")
-                fallbackUri
-            } else {
-                streamUrl.toUri().also { uriCache[songId] = it }
-            }
-        } catch (e: Exception) {
-            Timber.tag("WrappedAudio").e(e, "Failed to resolve URL for $songId. Using fallback.")
-            fallbackUri
-        }
-    }
-
-    fun pause() {
-        player?.pause()
-    }
-
-    fun resume() {
-        player?.play()
     }
 
     fun release() {
         playbackJob?.cancel()
-        preloadJob?.cancel()
-        prefetchJobs.values.forEach { it.cancel() }
-        prefetchJobs.clear()
+        scope.cancel()
         uriCache.clear()
         player?.release()
         player = null
-        preloadedPlayer?.release()
-        preloadedPlayer = null
-        preloadedMediaId = null
-        Timber.tag("WrappedAudioService").d("Player released.")
+        currentTrackId = null
+    }
+
+    private suspend fun resolveUri(songId: String?): Uri {
+        val fallback = "android.resource://${context.packageName}/${R.raw.wrapped_theme}".toUri()
+        if (songId.isNullOrBlank()) return fallback
+        uriCache[songId]?.let { return it }
+
+        return try {
+            val quality = withContext(Dispatchers.IO) {
+                val stored = context.dataStore.getAsync(AudioQualityKey)
+                AudioQuality.entries.firstOrNull { it.name == stored } ?: AudioQuality.AUTO
+            }
+            val playbackData = withContext(Dispatchers.IO) {
+                YTPlayerUtils.playerResponseForPlayback(
+                    videoId = songId,
+                    audioQuality = quality,
+                    connectivityManager = connectivityManager,
+                    context = context.applicationContext,
+                ).getOrNull()
+            }
+            val url = playbackData?.streamUrl
+            if (url.isNullOrBlank()) {
+                fallback
+            } else {
+                url.toUri().also { uriCache[songId] = it }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag("WrappedAudioService").w(e, "Failed to resolve stream for $songId")
+            fallback
+        }
+    }
+
+    private companion object {
+        const val FALLBACK_ID = "wrapped_fallback"
+        const val PREVIEW_START_MS = 30_000L
+        const val PREVIEW_MIN_DURATION_MS = 45_000L
     }
 }

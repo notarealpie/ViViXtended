@@ -5,6 +5,7 @@
 
 package com.music.vivi.ui.screens.wrapped.components
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,11 +60,12 @@ import com.music.vivi.ui.utils.resize
 @Composable
 fun WrappedAtmCard(
     state: WrappedState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val year = WrappedConstants.YEAR
 
     val cookie9Shape = MaterialShapes.Cookie9Sided.toShape()
     val sunnyShape = MaterialShapes.Sunny.toShape()
@@ -71,9 +73,9 @@ fun WrappedAtmCard(
     val clover8Shape = MaterialShapes.Clover8Leaf.toShape()
 
     val noData = stringResource(R.string.wrapped_no_data)
-    val topSong = state.topSongs.firstOrNull()
+    val topSong = state.topSong
     val topAlbum = state.topAlbum
-    val topArtist = state.topArtists.firstOrNull()
+    val topArtist = state.topArtist
 
     val topSongTitle = topSong?.title ?: noData
     val topSongArtist = topSong?.artistName.orEmpty()
@@ -91,24 +93,22 @@ fun WrappedAtmCard(
         topArtist?.timeListened?.toLong()?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
     }
 
-    val qrCodeRes = remember {
-        listOf(
-            R.drawable.qrcode_link1,
-            R.drawable.qrcode_link2,
-            R.drawable.qrcode_link3
-        ).random()
+    val qrCodeRes = remember(year) {
+        when (year % 3) {
+            0 -> R.drawable.qrcode_link1
+            1 -> R.drawable.qrcode_link2
+            else -> R.drawable.qrcode_link3
+        }
     }
-
-    val outerShape = RoundedCornerShape(32.dp)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 420.dp)
             .wrapContentHeight(),
-        shape = outerShape,
+        shape = RoundedCornerShape(32.dp),
         border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        color = colorScheme.surfaceContainerLowest
+        color = colorScheme.surfaceContainerLowest,
     ) {
         Column(
             modifier = Modifier
@@ -116,56 +116,55 @@ fun WrappedAtmCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
-                            colorScheme.surfaceContainerLowest
-                        )
-                    )
+                            colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                            colorScheme.surfaceContainerLowest,
+                        ),
+                    ),
                 )
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. Brand header with M3E emblem + year pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(cookie9Shape)
                             .background(colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.icon),
                             contentDescription = stringResource(R.string.wrapped_logo_content_description),
                             modifier = Modifier
                                 .size(26.dp)
-                                .clip(CircleShape)
+                                .clip(CircleShape),
                         )
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    Column {
                         Text(
                             text = stringResource(R.string.wrapped_intro_title),
                             style = typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = colorScheme.onSurface
+                            color = colorScheme.onSurface,
                         )
                         Text(
-                            text = stringResource(R.string.wrapped_playlist_title, WrappedConstants.YEAR),
+                            text = stringResource(R.string.wrapped_playlist_title, year.toString()),
                             style = typography.labelSmall.copy(
                                 fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = "tnum"
+                                fontFeatureSettings = "tnum",
                             ),
                             color = colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -173,33 +172,31 @@ fun WrappedAtmCard(
                 Surface(
                     shape = CircleShape,
                     color = colorScheme.primary,
-                    contentColor = colorScheme.onPrimary
+                    contentColor = colorScheme.onPrimary,
                 ) {
                     Text(
-                        text = "${WrappedConstants.YEAR}",
+                        text = "$year",
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                         style = typography.labelMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum"
-                        )
+                            fontFeatureSettings = "tnum",
+                        ),
                     )
                 }
             }
 
-            // 2. Hero Listening Time card (reused from Stats page, unclipped stacked pills)
             TotalListeningTimeHeroCard(
                 totalPlayTimeMs = state.totalPlayTimeMs.takeIf { it > 0L } ?: (state.totalMinutes * 60_000L),
                 uniqueSongsCount = state.uniqueSongCount,
                 uniqueArtistsCount = state.uniqueArtistCount,
-                uniqueAlbumsCount = state.totalAlbums,
+                uniqueAlbumsCount = state.uniqueAlbumCount,
             )
 
-            // 3. Connected Expressive Top-3 Card Group (full width so titles never break mid-word)
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                WrappedPosterHighlightRow(
+                PosterHighlightRow(
                     label = stringResource(R.string.wrapped_card_top_song),
                     title = topSongTitle,
                     subtitle = topSongArtist.takeIf { it.isNotBlank() },
@@ -213,16 +210,15 @@ fun WrappedAtmCard(
                     contentColor = colorScheme.onSecondaryContainer,
                     accentColor = colorScheme.secondary,
                     onAccentColor = colorScheme.onSecondary,
-                    cardShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
-                    artworkSize = 66.dp,
+                    cardShape = wrappedGroupShape(0, 3),
+                    artworkSize = 64.dp,
                     context = context,
-                    rankBadge = "#1"
+                    rankBadge = "#1",
                 )
-
-                WrappedPosterHighlightRow(
+                PosterHighlightRow(
                     label = stringResource(R.string.wrapped_card_top_album),
                     title = topAlbumTitle,
-                    subtitle = null,
+                    subtitle = topAlbum?.artists?.firstOrNull()?.name,
                     durationLabel = topAlbumTime,
                     imageUrl = topAlbum?.thumbnailUrl?.resize(256, 256),
                     imageContentDescription = stringResource(R.string.album_art_for, topAlbumTitle),
@@ -233,12 +229,11 @@ fun WrappedAtmCard(
                     contentColor = colorScheme.onTertiaryContainer,
                     accentColor = colorScheme.tertiary,
                     onAccentColor = colorScheme.onTertiary,
-                    cardShape = RoundedCornerShape(8.dp),
-                    artworkSize = 60.dp,
-                    context = context
+                    cardShape = wrappedGroupShape(1, 3),
+                    artworkSize = 58.dp,
+                    context = context,
                 )
-
-                WrappedPosterHighlightRow(
+                PosterHighlightRow(
                     label = stringResource(R.string.wrapped_card_top_artist),
                     title = topArtistName,
                     subtitle = null,
@@ -252,30 +247,29 @@ fun WrappedAtmCard(
                     contentColor = colorScheme.onSurface,
                     accentColor = colorScheme.primary,
                     onAccentColor = colorScheme.onPrimary,
-                    cardShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-                    artworkSize = 60.dp,
-                    context = context
+                    cardShape = wrappedGroupShape(2, 3),
+                    artworkSize = 58.dp,
+                    context = context,
                 )
             }
 
-            // 4. Anchored tonal footer with scannable QR code
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = colorScheme.surfaceContainerHigh,
-                contentColor = colorScheme.onSurface
+                contentColor = colorScheme.onSurface,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Surface(
                         modifier = Modifier.size(44.dp),
                         shape = RoundedCornerShape(12.dp),
-                        color = Color.White
+                        color = Color.White,
                     ) {
                         Image(
                             painter = painterResource(id = qrCodeRes),
@@ -283,29 +277,29 @@ fun WrappedAtmCard(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(3.dp),
-                            contentScale = ContentScale.Fit
+                            contentScale = ContentScale.Fit,
                         )
                     }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
                         Text(
-                            text = "${stringResource(R.string.wrapped_intro_title)} \u2022 ${WrappedConstants.YEAR}",
+                            text = "${stringResource(R.string.wrapped_intro_title)} \u2022 $year",
                             style = typography.labelLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
+                                fontFeatureSettings = "tnum",
                             ),
                             color = colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = stringResource(R.string.wrapped_end_thanks),
                             style = typography.labelSmall,
                             color = colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Box(
@@ -313,13 +307,13 @@ fun WrappedAtmCard(
                             .size(30.dp)
                             .clip(cookie9Shape)
                             .background(colorScheme.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.music_note),
                             contentDescription = null,
                             tint = colorScheme.primary,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                 }
@@ -329,7 +323,7 @@ fun WrappedAtmCard(
 }
 
 @Composable
-private fun WrappedPosterHighlightRow(
+private fun PosterHighlightRow(
     label: String,
     title: String,
     subtitle: String?,
@@ -345,8 +339,8 @@ private fun WrappedPosterHighlightRow(
     onAccentColor: Color,
     cardShape: Shape,
     artworkSize: Dp,
-    context: android.content.Context,
-    rankBadge: String? = null
+    context: Context,
+    rankBadge: String? = null,
 ) {
     val typography = MaterialTheme.typography
 
@@ -354,17 +348,16 @@ private fun WrappedPosterHighlightRow(
         modifier = Modifier.fillMaxWidth(),
         shape = cardShape,
         color = containerColor,
-        contentColor = contentColor
+        contentColor = contentColor,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Subtle expressive shape watermark matching TotalListeningTimeHeroCard
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 24.dp, y = 24.dp)
                     .size(92.dp)
                     .clip(watermarkShape)
-                    .background(accentColor.copy(alpha = 0.14f))
+                    .background(accentColor.copy(alpha = 0.14f)),
             )
 
             Row(
@@ -372,10 +365,10 @@ private fun WrappedPosterHighlightRow(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(contentAlignment = Alignment.TopEnd) {
-                    ShareCardArtwork(
+                    SoftwareArtwork(
                         context = context,
                         imageUrl = imageUrl,
                         contentDescription = imageContentDescription,
@@ -383,7 +376,7 @@ private fun WrappedPosterHighlightRow(
                         fallbackIconRes = fallbackIconRes,
                         size = artworkSize,
                         placeholderBg = contentColor.copy(alpha = 0.10f),
-                        placeholderTint = contentColor.copy(alpha = 0.65f)
+                        placeholderTint = contentColor.copy(alpha = 0.65f),
                     )
                     if (rankBadge != null) {
                         Box(
@@ -392,7 +385,7 @@ private fun WrappedPosterHighlightRow(
                                 .clip(CircleShape)
                                 .background(accentColor)
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = rankBadge,
@@ -400,9 +393,9 @@ private fun WrappedPosterHighlightRow(
                                     fontSize = 10.sp,
                                     lineHeight = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontFeatureSettings = "tnum"
+                                    fontFeatureSettings = "tnum",
                                 ),
-                                color = onAccentColor
+                                color = onAccentColor,
                             )
                         }
                     }
@@ -410,27 +403,25 @@ private fun WrappedPosterHighlightRow(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = label,
-                            style = typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                            style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = contentColor.copy(alpha = 0.78f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                         if (!durationLabel.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(contentColor.copy(alpha = 0.10f))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
                             ) {
                                 Text(
                                     text = durationLabel,
@@ -438,10 +429,10 @@ private fun WrappedPosterHighlightRow(
                                         fontSize = 10.sp,
                                         lineHeight = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = "tnum"
+                                        fontFeatureSettings = "tnum",
                                     ),
                                     color = contentColor,
-                                    maxLines = 1
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -450,21 +441,19 @@ private fun WrappedPosterHighlightRow(
                         text = title,
                         style = typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.2).sp
+                            letterSpacing = (-0.2).sp,
                         ),
                         color = contentColor,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle,
-                            style = typography.bodySmall.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
+                            style = typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                             color = contentColor.copy(alpha = 0.78f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -474,28 +463,28 @@ private fun WrappedPosterHighlightRow(
 }
 
 @Composable
-private fun ShareCardArtwork(
-    context: android.content.Context,
+private fun SoftwareArtwork(
+    context: Context,
     imageUrl: String?,
     contentDescription: String,
     shape: Shape,
     fallbackIconRes: Int,
     size: Dp,
     placeholderBg: Color,
-    placeholderTint: Color
+    placeholderTint: Color,
 ) {
     Box(
         modifier = Modifier
             .size(size)
             .clip(shape)
             .background(placeholderBg),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(fallbackIconRes),
             contentDescription = null,
             tint = placeholderTint,
-            modifier = Modifier.size(size * 0.44f)
+            modifier = Modifier.size(size * 0.44f),
         )
         if (!imageUrl.isNullOrBlank()) {
             val request = remember(context, imageUrl) {
@@ -508,7 +497,7 @@ private fun ShareCardArtwork(
                 model = request,
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Crop,
             )
         }
     }

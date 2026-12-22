@@ -611,6 +611,18 @@
     <string name="wrapped_card_top_song">Top Song</string>
     <string name="wrapped_card_top_artist">Top Artist</string>
     <string name="wrapped_card_top_album">Top Album</string>
+    <string name="wrapped_preparing">Preparing your Wrapped…</string>
+    <string name="wrapped_empty_title">Nothing to wrap yet</string>
+    <string name="wrapped_empty_subtitle">Listen to a few tracks in %d and check back for your recap.</string>
+    <string name="wrapped_error_title">Couldn\'t load your Wrapped</string>
+    <string name="wrapped_open_playlist">Open playlist</string>
+    <string name="wrapped_playlist_error">Couldn\'t save playlist</string>
+    <string name="wrapped_share_error">Couldn\'t share card</string>
+    <string name="wrapped_plays_count">%d plays</string>
+    <string name="wrapped_top_songs_heading">Top Songs</string>
+    <string name="wrapped_top_artists_heading">Top Artists</string>
+    <string name="wrapped_top_albums_heading">Top Albums</string>
+    <string name="wrapped_minutes_exact">%s minutes listened</string>
 
     <!-- Equalizer UI -->
     <plurals name="profiles_count">

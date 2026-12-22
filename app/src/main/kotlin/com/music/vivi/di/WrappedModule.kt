@@ -6,7 +6,6 @@ package com.music.vivi.di
 
 import android.content.Context
 import com.music.vivi.db.DatabaseDao
-import com.music.vivi.ui.screens.wrapped.WrappedAudioService
 import com.music.vivi.ui.screens.wrapped.WrappedManager
 import dagger.Module
 import dagger.Provides
@@ -24,8 +23,4 @@ object WrappedModule {
         databaseDao: DatabaseDao,
         @ApplicationContext context: Context,
     ): WrappedManager = WrappedManager(databaseDao, context)
-
-    @Provides
-    @Singleton
-    fun provideWrappedAudioService(@ApplicationContext context: Context): WrappedAudioService = WrappedAudioService(context)
 }
