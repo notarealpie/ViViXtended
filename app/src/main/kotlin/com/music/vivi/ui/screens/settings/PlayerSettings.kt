@@ -500,7 +500,7 @@ fun PlayerSettings(
                                     value = crossfadeDuration,
                                     onValueChange = onCrossfadeDurationChange,
                                     valueRange = 1f..15f,
-                                    steps = 14
+                                    steps = 13
                                 )
                             }
                         }

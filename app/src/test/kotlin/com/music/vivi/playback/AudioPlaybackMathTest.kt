@@ -44,30 +44,49 @@ class AudioPlaybackMathTest {
     }
 
     @Test
-    fun normalizationAttenuatesLoudTracksViaVolumeAndBoostsQuietTracksViaEnhancer() {
-        // Disabled or missing loudness -> neutral unity gain
-        assertEquals(NormalizationGainResult(1f, 0), AudioNormalizationMath.compute(false, -4f))
-        assertEquals(NormalizationGainResult(1f, 0), AudioNormalizationMath.compute(true, null))
-        assertEquals(NormalizationGainResult(1f, 0), AudioNormalizationMath.compute(true, Float.NaN))
+    fun resolveRelativeLoudnessDbHandlesRelativePerceptualAndOutliers() {
+        // loudnessDb takes priority over perceptualLoudnessDb
+        assertEquals(3.5f, AudioNormalizationMath.resolveRelativeLoudnessDb(3.5, -8.0)!!, 1e-4f)
+        assertEquals(-2.0f, AudioNormalizationMath.resolveRelativeLoudnessDb(-2.0, -14.0)!!, 1e-4f)
 
-        // Loud track (+6 dB above target) -> negative attenuation via volumeScale, zero mB boost
-        val loud = AudioNormalizationMath.compute(true, 6.0f)
-        assertEquals(0, loud.enhancerGainMb)
-        assertEquals(0.501187f, loud.volumeScale, 0.005f)
+        // perceptualLoudnessDb is absolute LUFS relative to -14.0 target
+        assertEquals(0.0f, AudioNormalizationMath.resolveRelativeLoudnessDb(null, -14.0)!!, 1e-4f)
+        assertEquals(6.0f, AudioNormalizationMath.resolveRelativeLoudnessDb(null, -8.0)!!, 1e-4f)
+        assertEquals(-5.0f, AudioNormalizationMath.resolveRelativeLoudnessDb(null, -19.0)!!, 1e-4f)
 
-        // Very loud track (+20 dB) -> safely clamped to -12 dB minimum attenuation
-        val extremeLoud = AudioNormalizationMath.compute(true, 20.0f)
-        assertEquals(0, extremeLoud.enhancerGainMb)
-        assertTrue(extremeLoud.volumeScale >= 0.25f)
+        // Invalid loudnessDb falls back to valid perceptualLoudnessDb
+        assertEquals(2.0f, AudioNormalizationMath.resolveRelativeLoudnessDb(Double.NaN, -12.0)!!, 1e-4f)
+        assertEquals(2.0f, AudioNormalizationMath.resolveRelativeLoudnessDb(99.0, -12.0)!!, 1e-4f)
 
-        // Quiet track (-3 dB below target) -> +300 mB upward boost, unity volumeScale
-        val quiet = AudioNormalizationMath.compute(true, -3.0f)
-        assertEquals(1f, quiet.volumeScale, 1e-5f)
-        assertEquals(300, quiet.enhancerGainMb)
+        // Outliers, non-finite values, and nulls return null
+        assertEquals(null, AudioNormalizationMath.resolveRelativeLoudnessDb(null, null))
+        assertEquals(null, AudioNormalizationMath.resolveRelativeLoudnessDb(Double.NaN, Double.POSITIVE_INFINITY))
+        assertEquals(null, AudioNormalizationMath.resolveRelativeLoudnessDb(null, 2.0))
+        assertEquals(null, AudioNormalizationMath.resolveRelativeLoudnessDb(null, -50.0))
+    }
 
-        // Very quiet track (-12 dB) -> clamped to MAX_ENHANCER_GAIN_MB (500 mB)
-        val veryQuiet = AudioNormalizationMath.compute(true, -12.0f)
-        assertEquals(1f, veryQuiet.volumeScale, 1e-5f)
-        assertEquals(AudioNormalizationMath.MAX_ENHANCER_GAIN_MB, veryQuiet.enhancerGainMb)
+    @Test
+    fun normalizationAttenuatesLoudTracksOnlyWithoutBoost() {
+        // Disabled, missing, or non-finite -> unity gain
+        assertEquals(1f, AudioNormalizationMath.computeVolumeScale(false, 6f), 1e-5f)
+        assertEquals(1f, AudioNormalizationMath.computeVolumeScale(true, null), 1e-5f)
+        assertEquals(1f, AudioNormalizationMath.computeVolumeScale(true, Float.NaN), 1e-5f)
+
+        // Loud track (+6 dB above target) -> ~0.501x linear attenuation
+        assertEquals(0.501187f, AudioNormalizationMath.computeVolumeScale(true, 6.0f), 0.005f)
+
+        // Loud perceptual track (-8 LUFS -> +6 dB relative) -> attenuated instead of boosted
+        val perceptualLoud = AudioNormalizationMath.resolveRelativeLoudnessDb(null, -8.0)
+        assertEquals(0.501187f, AudioNormalizationMath.computeVolumeScale(true, perceptualLoud), 0.005f)
+
+        // Very loud track (+20 dB) -> clamped to -12 dB minimum attenuation (~0.251x)
+        val extremeLoud = AudioNormalizationMath.computeVolumeScale(true, 20.0f)
+        assertTrue(extremeLoud >= 0.25f)
+        assertEquals(0.251189f, extremeLoud, 0.005f)
+
+        // Tracks at or below target remain untouched at unity (no LoudnessEnhancer boost)
+        assertEquals(1f, AudioNormalizationMath.computeVolumeScale(true, 0.0f), 1e-5f)
+        assertEquals(1f, AudioNormalizationMath.computeVolumeScale(true, -3.0f), 1e-5f)
+        assertEquals(1f, AudioNormalizationMath.computeVolumeScale(true, -12.0f), 1e-5f)
     }
 }
