@@ -528,8 +528,9 @@ class PlayerConnection(
     fun seekToQueueItem(index: Int) {
         if (!service.manualSeekToIndexWithCrossfade(index)) {
             service.cancelCrossfadeIfActive()
-            player.seekToDefaultPosition(index)
-            player.playWhenReady = true
+            val p = attachedPlayer ?: player
+            p.seekToDefaultPosition(index)
+            p.playWhenReady = true
         }
     }
 
