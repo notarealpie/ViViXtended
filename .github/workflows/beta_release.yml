@@ -99,8 +99,7 @@ jobs:
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: ${{ matrix.cache_read_only }}
-          cache-cleanup: on-success
+          cache-disabled: true
 
       - name: Setup FFTW for Android
         uses: ./.github/actions/setup-fftw
@@ -127,7 +126,7 @@ jobs:
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           VIVI_GITHUB_CLIENT_ID: ${{ secrets.VIVI_GITHUB_CLIENT_ID }}
           VIVI_GITHUB_CLIENT_SECRET: ${{ secrets.VIVI_GITHUB_CLIENT_SECRET }}
-        run: ./gradlew ${{ matrix.task }} -PbetaVersionName="b${{ needs.check_version.outputs.version_name }}" --console=plain --warning-mode summary -x lint -x lintVitalAnalyzeRelease --max-workers=4
+        run: ./gradlew ${{ matrix.task }} -PbetaVersionName="b${{ needs.check_version.outputs.version_name }}" --no-configuration-cache --console=plain --warning-mode summary -x lint --max-workers=4
 
       - name: Sign APK
         id: sign_apk
