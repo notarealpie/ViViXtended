@@ -240,7 +240,7 @@ fun UpdateScreen(navController: NavHostController) {
                     }
                 },
                 onError = {
-                    status = ViviUpdateStatus.Error(context.getString(R.string.cant_check_updates))
+                    status = ViviUpdateStatus.Error(context.getString(R.string.check_internet_connection))
                 }
             )
         }
