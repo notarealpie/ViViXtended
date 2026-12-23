@@ -11,8 +11,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,20 +43,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,10 +69,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -83,6 +90,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import com.music.vivi.LocalPlayerConnection
 import com.music.vivi.R
+import com.music.vivi.ui.component.ExpressiveWavySlider
 import com.music.vivi.ui.screens.wrapped.components.WrappedBackground
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
 import com.music.vivi.ui.screens.wrapped.components.rememberWrappedPageSchemes
@@ -97,11 +105,13 @@ import com.music.vivi.ui.screens.wrapped.pages.WrappedSpotlightPage
 import com.music.vivi.ui.screens.wrapped.pages.WrappedTimePage
 import com.music.vivi.ui.screens.wrapped.pages.WrappedTopArtistsPage
 import com.music.vivi.ui.screens.wrapped.pages.WrappedTopSongsPage
+import com.music.vivi.ui.screens.wrapped.pages.WrappedVinylSpotlightPage
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -128,11 +138,15 @@ fun WrappedScreen(
 
     val audioService = remember(context) { WrappedAudioService(context.applicationContext) }
     val isMuted by audioService.isMuted.collectAsState()
+    val isPlayingPreview by audioService.isPlayingPreview.collectAsState()
+    val previewProgress by audioService.previewProgress.collectAsState()
 
     var isAppPaused by remember { mutableStateOf(false) }
     var isHoldPaused by remember { mutableStateOf(false) }
     var isManuallyPaused by remember { mutableStateOf(false) }
-    val isPaused = isAppPaused || isHoldPaused || isManuallyPaused
+    var isScrubbingChapters by remember { mutableStateOf(false) }
+    var scrubValue by remember { mutableFloatStateOf(0f) }
+    val isPaused = isAppPaused || isHoldPaused || isManuallyPaused || isScrubbingChapters
 
     DisposableEffect(lifecycleOwner, view, audioService) {
         val window = (view.context as? android.app.Activity)?.window
@@ -174,6 +188,14 @@ fun WrappedScreen(
     val currentScreen = pages.getOrElse(currentPage) { WrappedPage.Intro }
     val settledScreen = pages.getOrElse(settledPage) { WrappedPage.Intro }
     val activeScheme = pageSchemes.getValue(currentScreen)
+
+    val togglePreviewAudio: () -> Unit = {
+        val nextMuted = audioService.toggleMute()
+        if (!nextMuted) {
+            playerConnection?.player?.pause()
+            audioService.playTrack(state.trackMap[currentScreen])
+        }
+    }
 
     // Only stream/decode preview audio after the user explicitly unmutes.
     LaunchedEffect(pagerState, state.loadState, state.trackMap, pages, isMuted) {
@@ -217,6 +239,8 @@ fun WrappedScreen(
         WrappedBackground(
             accentColor = MaterialTheme.colorScheme.primary,
             secondaryColor = MaterialTheme.colorScheme.tertiary,
+            tertiaryColor = MaterialTheme.colorScheme.secondary,
+            pagerPositionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 when (state.loadState) {
@@ -243,11 +267,11 @@ fun WrappedScreen(
                                         },
                                         onTap = { offset ->
                                             val index = pagerState.currentPage
-                                            if (offset.x < size.width * 0.28f && index > 0) {
+                                            if (offset.x < size.width * 0.25f && index > 0) {
                                                 scope.launch {
                                                     pagerState.animateScrollToPage(index - 1, animationSpec = currentSlideSpec)
                                                 }
-                                            } else if (offset.x > size.width * 0.72f && index < pages.lastIndex) {
+                                            } else if (offset.x > size.width * 0.75f && index < pages.lastIndex) {
                                                 scope.launch {
                                                     pagerState.animateScrollToPage(index + 1, animationSpec = currentSlideSpec)
                                                 }
@@ -270,13 +294,16 @@ fun WrappedScreen(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .graphicsLayer {
-                                                val offset = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
-                                                    .absoluteValue
-                                                    .coerceIn(0f, 1f)
-                                                val scale = 1f - (offset * 0.04f)
-                                                scaleX = scale
-                                                scaleY = scale
-                                                alpha = 1f - (offset * 0.22f)
+                                                if (!reducedMotion) {
+                                                    val signed = (index - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                                    val absOffset = signed.absoluteValue.coerceIn(0f, 1f)
+                                                    val scale = 1f - (absOffset * 0.09f)
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    alpha = 1f - (absOffset * 0.34f)
+                                                    rotationZ = (signed * 2.2f).coerceIn(-2.5f, 2.5f)
+                                                    translationX = -signed * size.width * 0.08f
+                                                }
                                             },
                                     ) {
                                         when (page) {
@@ -298,7 +325,7 @@ fun WrappedScreen(
                                             )
                                             WrappedPage.TopSong -> {
                                                 val song = state.topSong
-                                                WrappedSpotlightPage(
+                                                WrappedVinylSpotlightPage(
                                                     eyebrow = stringResource(R.string.wrapped_card_top_song),
                                                     eyebrowIconRes = R.drawable.music_note,
                                                     title = song?.title ?: stringResource(R.string.wrapped_no_data),
@@ -307,9 +334,12 @@ fun WrappedScreen(
                                                     playsCount = song?.songCountListened ?: 0,
                                                     imageUrl = song?.thumbnailUrl?.resize(512, 512),
                                                     imageDescription = stringResource(R.string.wrapped_top_song_album_art_content_description),
-                                                    artworkShape = RoundedCornerShape(30.dp),
-                                                    sealShape = MaterialShapes.Sunny.toShape(),
                                                     fallbackIconRes = R.drawable.music_note,
+                                                    isVisible = isVisible,
+                                                    isPlayingPreview = isPlayingPreview && !isMuted && isVisible,
+                                                    isMuted = isMuted,
+                                                    previewProgress = previewProgress,
+                                                    onTogglePlay = togglePreviewAudio,
                                                 )
                                             }
                                             WrappedPage.TopSongs -> WrappedTopSongsPage(
@@ -327,9 +357,11 @@ fun WrappedScreen(
                                                     playsCount = artist?.songCount ?: 0,
                                                     imageUrl = artist?.artist?.thumbnailUrl?.resize(512, 512),
                                                     imageDescription = stringResource(R.string.wrapped_top_artist_image_content_description),
-                                                    artworkShape = CircleShape,
                                                     sealShape = MaterialShapes.Clover8Leaf.toShape(),
                                                     fallbackIconRes = R.drawable.person,
+                                                    isVisible = isVisible,
+                                                    isPlayingPreview = isPlayingPreview && !isMuted && isVisible,
+                                                    previewProgress = if (isMuted) 0f else previewProgress,
                                                 )
                                             }
                                             WrappedPage.TopArtists -> WrappedTopArtistsPage(
@@ -342,6 +374,8 @@ fun WrappedScreen(
                                             )
                                             WrappedPage.Playlist -> WrappedPlaylistPage(
                                                 playlistState = state.playlistCreationState,
+                                                isVisible = isVisible,
+                                                isPlayingPreview = isPlayingPreview && !isMuted && isVisible,
                                                 onCreatePlaylist = { coverName ->
                                                     viewModel.createPlaylist(coverName) { result ->
                                                         if (result is PlaylistCreationState.Error) {
@@ -369,7 +403,7 @@ fun WrappedScreen(
                     }
                 }
 
-                // Top story chrome
+                // Top story chrome with wavy active progress bar
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -401,38 +435,53 @@ fun WrappedScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                            shadowElevation = 2.dp,
                         ) {
-                            val badgeText = if (state.loadState is WrappedLoadState.Ready) {
-                                "${WrappedConstants.YEAR} \u2022 ${currentPage + 1}/${pages.size}"
-                            } else {
-                                "${WrappedConstants.YEAR} Wrapped"
+                            Row(
+                                modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(MaterialShapes.Sunny.toShape())
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                                val badgeText = if (state.loadState is WrappedLoadState.Ready) {
+                                    "${WrappedConstants.YEAR} \u2022 ${currentPage + 1}/${pages.size}"
+                                } else {
+                                    "${WrappedConstants.YEAR} Wrapped"
+                                }
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                )
                             }
-                            Text(
-                                text = badgeText,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                            )
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(WrappedSpacing.Sm)) {
                             if (state.loadState is WrappedLoadState.Ready) {
                                 FilledTonalIconButton(
-                                    onClick = {
-                                        val nextMuted = audioService.toggleMute()
-                                        if (!nextMuted) {
-                                            playerConnection?.player?.pause()
-                                        }
-                                    },
+                                    onClick = togglePreviewAudio,
                                     shapes = IconButtonDefaults.shapes(),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        containerColor = if (isMuted) {
+                                            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f)
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        contentColor = if (isMuted) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        },
                                     ),
                                     modifier = Modifier.size(48.dp),
                                 ) {
@@ -448,7 +497,7 @@ fun WrappedScreen(
                                 onClick = onClose,
                                 shapes = IconButtonDefaults.shapes(),
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                 ),
                                 modifier = Modifier.size(48.dp),
@@ -463,86 +512,153 @@ fun WrappedScreen(
                     }
                 }
 
-                // Bottom floating story controls on auto-advancing slides
+                // Bottom floating expressive controls with wavy chapter scrubber & morphing play/pause button
                 AnimatedVisibility(
                     visible = showBottomControls,
-                    enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                    enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
                         slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it / 2 },
                     exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .safeDrawingPadding()
-                        .padding(bottom = 16.dp),
+                        .padding(horizontal = WrappedSpacing.Lg, vertical = 14.dp),
                 ) {
+                    val playPauseWidth by animateDpAsState(
+                        targetValue = if (isPaused) 64.dp else 52.dp,
+                        animationSpec = if (reducedMotion) snap() else spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "wrappedPlayWidth",
+                    )
+                    val playPauseCorner by animateDpAsState(
+                        targetValue = if (isPaused) 26.dp else 16.dp,
+                        animationSpec = if (reducedMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+                        label = "wrappedPlayCorner",
+                    )
+
                     Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                        shape = RoundedCornerShape(30.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                        shadowElevation = 6.dp,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            IconButton(
-                                onClick = {
-                                    if (currentPage > 0) {
-                                        scope.launch {
-                                            pagerState.animateScrollToPage(currentPage - 1, animationSpec = currentSlideSpec)
+                            if (pages.size > 1) {
+                                ExpressiveWavySlider(
+                                    value = {
+                                        if (isScrubbingChapters) {
+                                            scrubValue
+                                        } else {
+                                            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                                                .coerceIn(0f, pages.lastIndex.toFloat())
                                         }
-                                    }
-                                },
-                                enabled = currentPage > 0,
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_nav_chevron_left),
-                                    contentDescription = stringResource(R.string.previous),
-                                    modifier = Modifier.size(22.dp),
+                                    },
+                                    onValueChange = { nextValue ->
+                                        isScrubbingChapters = true
+                                        scrubValue = nextValue
+                                    },
+                                    onValueChangeFinished = {
+                                        val target = scrubValue.roundToInt().coerceIn(0, pages.lastIndex)
+                                        isScrubbingChapters = false
+                                        scope.launch {
+                                            pagerState.animateScrollToPage(target, animationSpec = currentSlideSpec)
+                                        }
+                                    },
+                                    valueRange = 0f..pages.lastIndex.toFloat(),
+                                    isPlaying = !isPaused && !reducedMotion,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = 4.dp,
+                                    thumbRadius = 6.dp,
+                                    thumbLineHeightWhenInteracting = 20.dp,
+                                    semanticsLabel = "Wrapped chapters",
+                                    modifier = Modifier.width(216.dp),
                                 )
                             }
 
-                            FilledTonalIconButton(
-                                onClick = { isManuallyPaused = !isManuallyPaused },
-                                shapes = IconButtonDefaults.shapes(),
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = if (isPaused) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        if (currentPage > 0) {
+                                            scope.launch {
+                                                pagerState.animateScrollToPage(currentPage - 1, animationSpec = currentSlideSpec)
+                                            }
+                                        }
+                                    },
+                                    enabled = currentPage > 0,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ),
+                                    modifier = Modifier.size(46.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_nav_chevron_left),
+                                        contentDescription = stringResource(R.string.previous),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+
+                                Surface(
+                                    onClick = { isManuallyPaused = !isManuallyPaused },
+                                    shape = RoundedCornerShape(playPauseCorner),
+                                    color = if (isPaused) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
-                                        MaterialTheme.colorScheme.secondaryContainer
+                                        MaterialTheme.colorScheme.primaryContainer
                                     },
                                     contentColor = if (isPaused) {
                                         MaterialTheme.colorScheme.onPrimary
                                     } else {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                        MaterialTheme.colorScheme.onPrimaryContainer
                                     },
-                                ),
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(if (isPaused) R.drawable.play else R.drawable.pause),
-                                    contentDescription = stringResource(if (isPaused) R.string.play else R.string.pause),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    if (currentPage < pages.lastIndex) {
-                                        scope.launch {
-                                            pagerState.animateScrollToPage(currentPage + 1, animationSpec = currentSlideSpec)
-                                        }
+                                    modifier = Modifier
+                                        .width(playPauseWidth)
+                                        .height(48.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(if (isPaused) R.drawable.play else R.drawable.pause),
+                                            contentDescription = stringResource(if (isPaused) R.string.play else R.string.pause),
+                                            modifier = Modifier.size(22.dp),
+                                        )
                                     }
-                                },
-                                enabled = currentPage < pages.lastIndex,
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_nav_chevron_right),
-                                    contentDescription = stringResource(R.string.next),
-                                    modifier = Modifier.size(22.dp),
-                                )
+                                }
+
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        if (currentPage < pages.lastIndex) {
+                                            scope.launch {
+                                                pagerState.animateScrollToPage(currentPage + 1, animationSpec = currentSlideSpec)
+                                            }
+                                        }
+                                    },
+                                    enabled = currentPage < pages.lastIndex,
+                                    shapes = IconButtonDefaults.shapes(),
+                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ),
+                                    modifier = Modifier.size(46.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_nav_chevron_right),
+                                        contentDescription = stringResource(R.string.next),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -553,13 +669,14 @@ fun WrappedScreen(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .safeDrawingPadding()
-                        .padding(bottom = 76.dp, start = 16.dp, end = 16.dp),
+                        .padding(bottom = 128.dp, start = 16.dp, end = 16.dp),
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StoryProgressBar(
     totalSteps: Int,
@@ -573,9 +690,11 @@ private fun StoryProgressBar(
     } else {
         tween(durationMillis = 180, easing = FastOutSlowInEasing)
     }
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
-    val completedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
-    val activeColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isPaused) 0.55f else 1f)
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
+    val completedColor = MaterialTheme.colorScheme.primary
+    val activeColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isPaused) 0.58f else 1f)
+    val strokePx = with(LocalDensity.current) { 4.dp.toPx() }
+    val wavyStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -584,30 +703,32 @@ private fun StoryProgressBar(
     ) {
         for (index in 0 until totalSteps) {
             val isActive = index == currentStep
-            val segmentHeight by animateDpAsState(
-                targetValue = if (isActive) 5.dp else 3.dp,
-                animationSpec = heightSpec,
-                label = "wrappedProgressHeight",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(segmentHeight)
-                    .clip(CircleShape)
-                    .background(trackColor),
-            ) {
+            if (isActive) {
+                LinearWavyProgressIndicator(
+                    progress = { progressProvider().coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .weight(1.45f)
+                        .height(10.dp),
+                    color = activeColor,
+                    trackColor = trackColor,
+                    stroke = wavyStroke,
+                    trackStroke = wavyStroke,
+                    amplitude = { p -> if (p > 0f && !isPaused && !reducedMotion) 0.9f else 0f },
+                    wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength * 0.65f,
+                    stopSize = 0.dp,
+                )
+            } else {
+                val segmentHeight by animateDpAsState(
+                    targetValue = if (index < currentStep) 4.dp else 3.dp,
+                    animationSpec = heightSpec,
+                    label = "wrappedProgressHeight",
+                )
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = when {
-                                index < currentStep -> 1f
-                                isActive -> progressProvider().coerceIn(0f, 1f)
-                                else -> 0f
-                            }
-                            transformOrigin = TransformOrigin(0f, 0.5f)
-                        }
-                        .background(if (isActive) activeColor else completedColor),
+                        .weight(1f)
+                        .height(segmentHeight)
+                        .clip(CircleShape)
+                        .background(if (index < currentStep) completedColor.copy(alpha = 0.72f) else trackColor),
                 )
             }
         }

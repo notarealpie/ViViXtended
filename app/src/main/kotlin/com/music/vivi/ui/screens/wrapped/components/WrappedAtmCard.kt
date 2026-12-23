@@ -6,18 +6,23 @@
 package com.music.vivi.ui.screens.wrapped.components
 
 import android.content.Context
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
@@ -34,9 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -50,49 +58,675 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.music.vivi.R
-import com.music.vivi.ui.component.TotalListeningTimeHeroCard
 import com.music.vivi.ui.component.formatExpressiveDuration
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
 import com.music.vivi.ui.screens.wrapped.WrappedState
+import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.ui.utils.resize
+import java.text.NumberFormat
+
+enum class WrappedShareCardStyle {
+    Poster,
+    Vinyl,
+}
+
+@Composable
+fun WrappedAtmCard(
+    state: WrappedState,
+    style: WrappedShareCardStyle = WrappedShareCardStyle.Poster,
+    modifier: Modifier = Modifier,
+) {
+    when (style) {
+        WrappedShareCardStyle.Poster -> WrappedPosterShareCard(state = state, modifier = modifier)
+        WrappedShareCardStyle.Vinyl -> WrappedVinylShareCard(state = state, modifier = modifier)
+    }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun WrappedAtmCard(
+private fun WrappedPosterShareCard(
     state: WrappedState,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val colorScheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val isPureBlack = LocalPureBlack.current
     val year = WrappedConstants.YEAR
 
     val cookie9Shape = MaterialShapes.Cookie9Sided.toShape()
+    val cookie6Shape = MaterialShapes.Cookie6Sided.toShape()
     val sunnyShape = MaterialShapes.Sunny.toShape()
-    val archShape = MaterialShapes.Arch.toShape()
+    val softBurstShape = MaterialShapes.SoftBurst.toShape()
     val clover8Shape = MaterialShapes.Clover8Leaf.toShape()
+    val archShape = MaterialShapes.Arch.toShape()
 
     val noData = stringResource(R.string.wrapped_no_data)
+    val formatter = remember { NumberFormat.getIntegerInstance() }
+    val durationText = remember(state.totalPlayTimeMs, state.totalMinutes) {
+        formatExpressiveDuration(state.totalPlayTimeMs.coerceAtLeast(state.totalMinutes * 60_000L))
+    }
+
     val topSong = state.topSong
     val topAlbum = state.topAlbum
     val topArtist = state.topArtist
-
     val topSongTitle = topSong?.title ?: noData
     val topSongArtist = topSong?.artistName.orEmpty()
     val topSongTime = remember(topSong?.timeListened) {
         topSong?.timeListened?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
     }
-
     val topAlbumTitle = topAlbum?.title ?: noData
-    val topAlbumTime = remember(topAlbum?.timeListened) {
-        topAlbum?.timeListened?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
-    }
-
     val topArtistName = topArtist?.artist?.name ?: noData
-    val topArtistTime = remember(topArtist?.timeListened) {
-        topArtist?.timeListened?.toLong()?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
+
+    val bgTop = if (isPureBlack) Color(0xFF0A0A0D) else lerp(scheme.primaryContainer, scheme.primary, 0.28f)
+    val bgMid = if (isPureBlack) lerp(Color.Black, scheme.primary, 0.14f) else lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, 0.55f)
+    val bgBottom = if (isPureBlack) Color.Black else lerp(scheme.tertiaryContainer, scheme.tertiary, 0.26f)
+    val heroTextColor = if (isPureBlack) scheme.primary else scheme.onPrimaryContainer
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
+            .wrapContentHeight(),
+        shape = RoundedCornerShape(34.dp),
+        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.28f)),
+        color = bgMid,
+        shadowElevation = 8.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(listOf(bgTop, bgMid, bgBottom))),
+        ) {
+            // Static expressive shape accents — zero infinite loops so software export stays crisp.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 52.dp, y = (-44).dp)
+                    .size(188.dp)
+                    .clip(softBurstShape)
+                    .background(scheme.primary.copy(alpha = if (isPureBlack) 0.16f else 0.22f)),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = (-48).dp, y = 44.dp)
+                    .size(164.dp)
+                    .clip(clover8Shape)
+                    .background(scheme.tertiary.copy(alpha = if (isPureBlack) 0.14f else 0.22f)),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ShareCardHeader(year = year, logoShape = cookie9Shape)
+
+                // Editorial listening-time hero banner
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    color = if (isPureBlack) scheme.surfaceContainerHigh else scheme.primary,
+                    contentColor = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .offset(x = 28.dp, y = 4.dp)
+                                .size(116.dp)
+                                .clip(sunnyShape)
+                                .background(
+                                    (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.14f),
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.total_listening_time),
+                                style = typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = (if (isPureBlack) scheme.onSurface else scheme.onPrimary).copy(alpha = 0.82f),
+                            )
+                            Text(
+                                text = durationText,
+                                style = typography.displaySmall.copy(
+                                    fontSize = 40.sp,
+                                    lineHeight = 44.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-1.4).sp,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = if (isPureBlack) heroTextColor else scheme.onPrimary,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                ShareMetricChip(
+                                    value = formatter.format(state.uniqueSongCount),
+                                    label = stringResource(R.string.songs),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
+                                    fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ShareMetricChip(
+                                    value = formatter.format(state.uniqueArtistCount),
+                                    label = stringResource(R.string.artists),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
+                                    fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ShareMetricChip(
+                                    value = formatter.format(state.uniqueAlbumCount),
+                                    label = stringResource(R.string.albums),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
+                                    fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Hero #1 song spotlight
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = scheme.surfaceContainerLowest.copy(alpha = if (isPureBlack) 0.90f else 0.94f),
+                    contentColor = scheme.onSurface,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            SoftwareArtwork(
+                                context = context,
+                                imageUrl = topSong?.thumbnailUrl?.resize(256, 256),
+                                contentDescription = stringResource(R.string.wrapped_top_song_album_art_content_description),
+                                shape = RoundedCornerShape(18.dp),
+                                fallbackIconRes = R.drawable.music_note,
+                                size = 82.dp,
+                                placeholderBg = scheme.primaryContainer,
+                                placeholderTint = scheme.onPrimaryContainer,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 6.dp, y = (-6).dp)
+                                    .size(30.dp)
+                                    .clip(sunnyShape)
+                                    .background(scheme.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "#1",
+                                    style = typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = scheme.onPrimary,
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.wrapped_card_top_song),
+                                style = typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.primary,
+                            )
+                            Text(
+                                text = topSongTitle,
+                                style = typography.titleMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.2).sp,
+                                ),
+                                color = scheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (topSongArtist.isNotBlank()) {
+                                Text(
+                                    text = topSongArtist,
+                                    style = typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (!topSongTime.isNullOrBlank()) {
+                                Text(
+                                    text = topSongTime,
+                                    style = typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = scheme.secondary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Side-by-side Top Artist & Top Album editorial tiles
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PosterMiniFeatureTile(
+                        label = stringResource(R.string.wrapped_card_top_artist),
+                        title = topArtistName,
+                        imageUrl = topArtist?.artist?.thumbnailUrl?.resize(256, 256),
+                        imageDescription = stringResource(R.string.wrapped_artist_image_content_description),
+                        artworkShape = clover8Shape,
+                        fallbackIconRes = R.drawable.person,
+                        containerColor = scheme.secondaryContainer.copy(alpha = 0.94f),
+                        contentColor = scheme.onSecondaryContainer,
+                        context = context,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PosterMiniFeatureTile(
+                        label = stringResource(R.string.wrapped_card_top_album),
+                        title = topAlbumTitle,
+                        imageUrl = topAlbum?.thumbnailUrl?.resize(256, 256),
+                        imageDescription = stringResource(R.string.album_art_for, topAlbumTitle),
+                        artworkShape = archShape,
+                        fallbackIconRes = R.drawable.album,
+                        containerColor = scheme.tertiaryContainer.copy(alpha = 0.94f),
+                        contentColor = scheme.onTertiaryContainer,
+                        context = context,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                ShareCardFooter(year = year, stampShape = cookie6Shape)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WrappedVinylShareCard(
+    state: WrappedState,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    val isPureBlack = LocalPureBlack.current
+    val year = WrappedConstants.YEAR
+
+    val cookie9Shape = MaterialShapes.Cookie9Sided.toShape()
+    val cookie6Shape = MaterialShapes.Cookie6Sided.toShape()
+    val clover8Shape = MaterialShapes.Clover8Leaf.toShape()
+    val sunnyShape = MaterialShapes.Sunny.toShape()
+
+    val noData = stringResource(R.string.wrapped_no_data)
+    val formatter = remember { NumberFormat.getIntegerInstance() }
+    val durationText = remember(state.totalPlayTimeMs, state.totalMinutes) {
+        formatExpressiveDuration(state.totalPlayTimeMs.coerceAtLeast(state.totalMinutes * 60_000L))
     }
 
+    val topSong = state.topSong
+    val topArtist = state.topArtist
+    val topAlbum = state.topAlbum
+    val topSongTitle = topSong?.title ?: noData
+    val topSongArtist = topSong?.artistName.orEmpty()
+    val topArtistName = topArtist?.artist?.name ?: noData
+    val topAlbumTitle = topAlbum?.title ?: noData
+
+    val bgStart = if (isPureBlack) Color(0xFF0A0A0D) else lerp(scheme.tertiaryContainer, scheme.primary, 0.25f)
+    val bgEnd = if (isPureBlack) Color.Black else lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, 0.55f)
+    val vinylAccent = scheme.primary
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
+            .wrapContentHeight(),
+        shape = RoundedCornerShape(34.dp),
+        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.28f)),
+        color = bgEnd,
+        shadowElevation = 8.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(listOf(bgStart, bgEnd))),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 42.dp, y = 42.dp)
+                    .size(152.dp)
+                    .clip(sunnyShape)
+                    .background(scheme.tertiary.copy(alpha = if (isPureBlack) 0.14f else 0.18f)),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                ShareCardHeader(year = year, logoShape = cookie9Shape)
+
+                // Collector's record sleeve + peeking grooved vinyl disc
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // Static vinyl disc tucked behind the sleeve on the right
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 58.dp)
+                            .size(164.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r = size.minDimension * 0.5f
+                            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFF2E2E35), Color(0xFF141418), Color(0xFF0A0A0D)),
+                                    center = center,
+                                    radius = r,
+                                ),
+                                radius = r,
+                                center = center,
+                            )
+                            drawCircle(
+                                brush = Brush.sweepGradient(
+                                    0.0f to Color.Transparent,
+                                    0.12f to vinylAccent.copy(alpha = 0.28f),
+                                    0.20f to Color.White.copy(alpha = 0.16f),
+                                    0.32f to Color.Transparent,
+                                    0.62f to Color.Transparent,
+                                    0.72f to vinylAccent.copy(alpha = 0.22f),
+                                    0.80f to Color.White.copy(alpha = 0.14f),
+                                    0.90f to Color.Transparent,
+                                    1.0f to Color.Transparent,
+                                    center = center,
+                                ),
+                                radius = r * 0.98f,
+                                center = center,
+                            )
+                            val grooves = floatArrayOf(0.92f, 0.85f, 0.78f, 0.71f, 0.64f, 0.57f)
+                            for (ratio in grooves) {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.09f),
+                                    radius = r * ratio,
+                                    center = center,
+                                    style = Stroke(width = 1.2f),
+                                )
+                            }
+                        }
+                        SoftwareArtwork(
+                            context = context,
+                            imageUrl = topSong?.thumbnailUrl?.resize(256, 256),
+                            contentDescription = stringResource(R.string.wrapped_top_song_album_art_content_description),
+                            shape = CircleShape,
+                            fallbackIconRes = R.drawable.music_note,
+                            size = 68.dp,
+                            placeholderBg = scheme.primaryContainer,
+                            placeholderTint = scheme.onPrimaryContainer,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF141418)),
+                        )
+                    }
+
+                    // Foreground album sleeve square
+                    Surface(
+                        modifier = Modifier
+                            .offset(x = (-52).dp)
+                            .size(164.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        shadowElevation = 10.dp,
+                        color = scheme.surfaceContainerHigh,
+                    ) {
+                        Box(contentAlignment = Alignment.BottomStart) {
+                            SoftwareArtwork(
+                                context = context,
+                                imageUrl = topSong?.thumbnailUrl?.resize(512, 512),
+                                contentDescription = stringResource(R.string.wrapped_top_song_album_art_content_description),
+                                shape = RoundedCornerShape(22.dp),
+                                fallbackIconRes = R.drawable.music_note,
+                                size = 164.dp,
+                                placeholderBg = scheme.primaryContainer,
+                                placeholderTint = scheme.onPrimaryContainer,
+                            )
+                            Surface(
+                                modifier = Modifier.padding(10.dp),
+                                shape = CircleShape,
+                                color = scheme.primary,
+                                contentColor = scheme.onPrimary,
+                            ) {
+                                Text(
+                                    text = "#1",
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    style = typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Track title + listening time summary panel
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = scheme.surfaceContainerLowest.copy(alpha = if (isPureBlack) 0.90f else 0.94f),
+                    contentColor = scheme.onSurface,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.wrapped_card_top_song),
+                                    style = typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = scheme.primary,
+                                )
+                                Text(
+                                    text = topSongTitle,
+                                    style = typography.titleMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = (-0.2).sp,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (topSongArtist.isNotBlank()) {
+                                    Text(
+                                        text = topSongArtist,
+                                        style = typography.bodySmall,
+                                        color = scheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = scheme.primaryContainer,
+                                contentColor = scheme.onPrimaryContainer,
+                            ) {
+                                Text(
+                                    text = durationText,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    style = typography.titleSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            VinylCompactCallout(
+                                label = stringResource(R.string.wrapped_card_top_artist),
+                                value = topArtistName,
+                                imageUrl = topArtist?.artist?.thumbnailUrl?.resize(160, 160),
+                                imageDescription = stringResource(R.string.wrapped_artist_image_content_description),
+                                shape = clover8Shape,
+                                fallbackIconRes = R.drawable.person,
+                                context = context,
+                                modifier = Modifier.weight(1f),
+                            )
+                            VinylCompactCallout(
+                                label = stringResource(R.string.wrapped_card_top_album),
+                                value = topAlbumTitle,
+                                imageUrl = topAlbum?.thumbnailUrl?.resize(160, 160),
+                                imageDescription = stringResource(R.string.album_art_for, topAlbumTitle),
+                                shape = RoundedCornerShape(10.dp),
+                                fallbackIconRes = R.drawable.album,
+                                context = context,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ShareMetricChip(
+                                value = formatter.format(state.uniqueSongCount),
+                                label = stringResource(R.string.songs),
+                                bg = scheme.surfaceContainerHigh,
+                                fg = scheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ShareMetricChip(
+                                value = formatter.format(state.uniqueArtistCount),
+                                label = stringResource(R.string.artists),
+                                bg = scheme.surfaceContainerHigh,
+                                fg = scheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ShareMetricChip(
+                                value = formatter.format(state.uniqueAlbumCount),
+                                label = stringResource(R.string.albums),
+                                bg = scheme.surfaceContainerHigh,
+                                fg = scheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                ShareCardFooter(year = year, stampShape = cookie6Shape)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareCardHeader(
+    year: Int,
+    logoShape: Shape,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.icon),
+                contentDescription = stringResource(R.string.wrapped_logo_content_description),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(logoShape),
+            )
+            Column {
+                Text(
+                    text = stringResource(R.string.wrapped_intro_title),
+                    style = typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.wrapped_playlist_title, year.toString()),
+                    style = typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Surface(
+            shape = CircleShape,
+            color = scheme.primary,
+            contentColor = scheme.onPrimary,
+        ) {
+            Text(
+                text = "$year",
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                style = typography.labelMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareCardFooter(
+    year: Int,
+    stampShape: Shape,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
     val qrCodeRes = remember(year) {
         when (year % 3) {
             0 -> R.drawable.qrcode_link1
@@ -102,361 +736,221 @@ fun WrappedAtmCard(
     }
 
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 420.dp)
-            .wrapContentHeight(),
-        shape = RoundedCornerShape(32.dp),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        color = colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surfaceContainerLowest.copy(alpha = 0.88f),
+        contentColor = scheme.onSurface,
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                            colorScheme.surfaceContainerLowest,
-                        ),
-                    ),
-                )
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(cookie9Shape)
-                            .background(colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.icon),
-                            contentDescription = stringResource(R.string.wrapped_logo_content_description),
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape),
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.wrapped_intro_title),
-                            style = typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.wrapped_playlist_title, year.toString()),
-                            style = typography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.primary,
-                    contentColor = colorScheme.onPrimary,
-                ) {
-                    Text(
-                        text = "$year",
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        style = typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    )
-                }
-            }
-
-            TotalListeningTimeHeroCard(
-                totalPlayTimeMs = state.totalPlayTimeMs.takeIf { it > 0L } ?: (state.totalMinutes * 60_000L),
-                uniqueSongsCount = state.uniqueSongCount,
-                uniqueArtistsCount = state.uniqueArtistCount,
-                uniqueAlbumsCount = state.uniqueAlbumCount,
-            )
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                PosterHighlightRow(
-                    label = stringResource(R.string.wrapped_card_top_song),
-                    title = topSongTitle,
-                    subtitle = topSongArtist.takeIf { it.isNotBlank() },
-                    durationLabel = topSongTime,
-                    imageUrl = topSong?.thumbnailUrl?.resize(256, 256),
-                    imageContentDescription = stringResource(R.string.wrapped_top_song_album_art_content_description),
-                    artworkShape = RoundedCornerShape(16.dp),
-                    watermarkShape = sunnyShape,
-                    fallbackIconRes = R.drawable.music_note,
-                    containerColor = colorScheme.secondaryContainer,
-                    contentColor = colorScheme.onSecondaryContainer,
-                    accentColor = colorScheme.secondary,
-                    onAccentColor = colorScheme.onSecondary,
-                    cardShape = wrappedGroupShape(0, 3),
-                    artworkSize = 64.dp,
-                    context = context,
-                    rankBadge = "#1",
-                )
-                PosterHighlightRow(
-                    label = stringResource(R.string.wrapped_card_top_album),
-                    title = topAlbumTitle,
-                    subtitle = topAlbum?.artists?.firstOrNull()?.name,
-                    durationLabel = topAlbumTime,
-                    imageUrl = topAlbum?.thumbnailUrl?.resize(256, 256),
-                    imageContentDescription = stringResource(R.string.album_art_for, topAlbumTitle),
-                    artworkShape = RoundedCornerShape(14.dp),
-                    watermarkShape = archShape,
-                    fallbackIconRes = R.drawable.album,
-                    containerColor = colorScheme.tertiaryContainer,
-                    contentColor = colorScheme.onTertiaryContainer,
-                    accentColor = colorScheme.tertiary,
-                    onAccentColor = colorScheme.onTertiary,
-                    cardShape = wrappedGroupShape(1, 3),
-                    artworkSize = 58.dp,
-                    context = context,
-                )
-                PosterHighlightRow(
-                    label = stringResource(R.string.wrapped_card_top_artist),
-                    title = topArtistName,
-                    subtitle = null,
-                    durationLabel = topArtistTime,
-                    imageUrl = topArtist?.artist?.thumbnailUrl?.resize(256, 256),
-                    imageContentDescription = stringResource(R.string.wrapped_artist_image_content_description),
-                    artworkShape = CircleShape,
-                    watermarkShape = clover8Shape,
-                    fallbackIconRes = R.drawable.person,
-                    containerColor = colorScheme.surfaceContainerHighest,
-                    contentColor = colorScheme.onSurface,
-                    accentColor = colorScheme.primary,
-                    onAccentColor = colorScheme.onPrimary,
-                    cardShape = wrappedGroupShape(2, 3),
-                    artworkSize = 58.dp,
-                    context = context,
-                )
-            }
-
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = colorScheme.surfaceContainerHigh,
-                contentColor = colorScheme.onSurface,
+                modifier = Modifier.size(40.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = Color.White,
             ) {
-                Row(
+                Image(
+                    painter = painterResource(id = qrCodeRes),
+                    contentDescription = stringResource(R.string.wrapped_logo_content_description),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier.size(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.White,
-                    ) {
-                        Image(
-                            painter = painterResource(id = qrCodeRes),
-                            contentDescription = stringResource(R.string.wrapped_logo_content_description),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(3.dp),
-                            contentScale = ContentScale.Fit,
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(1.dp),
-                    ) {
-                        Text(
-                            text = "${stringResource(R.string.wrapped_intro_title)} \u2022 $year",
-                            style = typography.labelLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(R.string.wrapped_end_thanks),
-                            style = typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(cookie9Shape)
-                            .background(colorScheme.primary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.music_note),
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
+                        .fillMaxSize()
+                        .padding(3.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = "${stringResource(R.string.wrapped_intro_title)} \u2022 $year",
+                    style = typography.labelLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.wrapped_end_thanks),
+                    style = typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(stampShape)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.music_note),
+                    contentDescription = null,
+                    tint = scheme.onPrimaryContainer,
+                    modifier = Modifier.size(15.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PosterHighlightRow(
+private fun ShareMetricChip(
+    value: String,
     label: String,
-    title: String,
-    subtitle: String?,
-    durationLabel: String?,
-    imageUrl: String?,
-    imageContentDescription: String,
-    artworkShape: Shape,
-    watermarkShape: Shape,
-    fallbackIconRes: Int,
-    containerColor: Color,
-    contentColor: Color,
-    accentColor: Color,
-    onAccentColor: Color,
-    cardShape: Shape,
-    artworkSize: Dp,
-    context: Context,
-    rankBadge: String? = null,
+    bg: Color,
+    fg: Color,
+    modifier: Modifier = Modifier,
 ) {
     val typography = MaterialTheme.typography
-
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = cardShape,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        contentColor = fg,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                style = typography.labelLarge.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+            )
+            Text(
+                text = label,
+                style = typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                color = fg.copy(alpha = 0.80f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosterMiniFeatureTile(
+    label: String,
+    title: String,
+    imageUrl: String?,
+    imageDescription: String,
+    artworkShape: Shape,
+    @DrawableRes fallbackIconRes: Int,
+    containerColor: Color,
+    contentColor: Color,
+    context: Context,
+    modifier: Modifier = Modifier,
+) {
+    val typography = MaterialTheme.typography
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
         color = containerColor,
         contentColor = contentColor,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 24.dp, y = 24.dp)
-                    .size(92.dp)
-                    .clip(watermarkShape)
-                    .background(accentColor.copy(alpha = 0.14f)),
-            )
-
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(contentAlignment = Alignment.TopEnd) {
-                    SoftwareArtwork(
-                        context = context,
-                        imageUrl = imageUrl,
-                        contentDescription = imageContentDescription,
-                        shape = artworkShape,
-                        fallbackIconRes = fallbackIconRes,
-                        size = artworkSize,
-                        placeholderBg = contentColor.copy(alpha = 0.10f),
-                        placeholderTint = contentColor.copy(alpha = 0.65f),
-                    )
-                    if (rankBadge != null) {
-                        Box(
-                            modifier = Modifier
-                                .offset(x = 4.dp, y = (-4).dp)
-                                .clip(CircleShape)
-                                .background(accentColor)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = rankBadge,
-                                style = typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    lineHeight = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = onAccentColor,
-                            )
-                        }
-                    }
-                }
+                SoftwareArtwork(
+                    context = context,
+                    imageUrl = imageUrl,
+                    contentDescription = imageDescription,
+                    shape = artworkShape,
+                    fallbackIconRes = fallbackIconRes,
+                    size = 42.dp,
+                    placeholderBg = contentColor.copy(alpha = 0.12f),
+                    placeholderTint = contentColor.copy(alpha = 0.7f),
+                )
+                Text(
+                    text = label,
+                    style = typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = contentColor.copy(alpha = 0.82f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = title,
+                style = typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = label,
-                            style = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = contentColor.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (!durationLabel.isNullOrBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(contentColor.copy(alpha = 0.10f))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = durationLabel,
-                                    style = typography.labelSmall.copy(
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    color = contentColor,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = title,
-                        style = typography.titleMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.2).sp,
-                        ),
-                        color = contentColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = contentColor.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+@Composable
+private fun VinylCompactCallout(
+    label: String,
+    value: String,
+    imageUrl: String?,
+    imageDescription: String,
+    shape: Shape,
+    @DrawableRes fallbackIconRes: Int,
+    context: Context,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SoftwareArtwork(
+                context = context,
+                imageUrl = imageUrl,
+                contentDescription = imageDescription,
+                shape = shape,
+                fallbackIconRes = fallbackIconRes,
+                size = 34.dp,
+                placeholderBg = scheme.primaryContainer,
+                placeholderTint = scheme.onPrimaryContainer,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Text(
+                    text = value,
+                    style = typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -468,7 +962,7 @@ private fun SoftwareArtwork(
     imageUrl: String?,
     contentDescription: String,
     shape: Shape,
-    fallbackIconRes: Int,
+    @DrawableRes fallbackIconRes: Int,
     size: Dp,
     placeholderBg: Color,
     placeholderTint: Color,

@@ -17,7 +17,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -53,6 +56,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +77,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,18 +91,21 @@ import com.music.vivi.db.entities.Album
 import com.music.vivi.db.entities.Artist
 import com.music.vivi.db.entities.SongWithStats
 import com.music.vivi.ui.component.formatExpressiveDuration
-import com.music.vivi.ui.component.rememberMorphingArtworkShape
+import com.music.vivi.ui.component.rememberMorphingArtworkState
 import com.music.vivi.ui.screens.wrapped.PlaylistCreationState
 import com.music.vivi.ui.screens.wrapped.WrappedConstants
-import com.music.vivi.ui.screens.wrapped.WrappedMessages
 import com.music.vivi.ui.screens.wrapped.WrappedState
 import com.music.vivi.ui.screens.wrapped.components.WrappedArtwork
 import com.music.vivi.ui.screens.wrapped.components.WrappedAtmCard
 import com.music.vivi.ui.screens.wrapped.components.WrappedChapterPill
+import com.music.vivi.ui.screens.wrapped.components.WrappedMorphingArtworkFrame
 import com.music.vivi.ui.screens.wrapped.components.WrappedPageShell
 import com.music.vivi.ui.screens.wrapped.components.WrappedProportionRow
+import com.music.vivi.ui.screens.wrapped.components.WrappedShareCardStyle
 import com.music.vivi.ui.screens.wrapped.components.WrappedSpacing
+import com.music.vivi.ui.screens.wrapped.components.WrappedVinylDisc
 import com.music.vivi.ui.screens.wrapped.components.wrappedGroupShape
+import com.music.vivi.ui.screens.wrapped.components.wrappedStaggeredEntrance
 import com.music.vivi.ui.utils.rememberReducedMotion
 import com.music.vivi.ui.utils.resize
 import kotlinx.coroutines.Dispatchers
@@ -133,7 +143,7 @@ fun WrappedEmptyView(onClose: () -> Unit) {
     WrappedPageShell {
         Box(
             modifier = Modifier
-                .size(88.dp)
+                .size(92.dp)
                 .clip(MaterialShapes.Cookie9Sided.toShape())
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
@@ -142,7 +152,7 @@ fun WrappedEmptyView(onClose: () -> Unit) {
                 painter = painterResource(R.drawable.headphones),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(38.dp),
+                modifier = Modifier.size(40.dp),
             )
         }
         Spacer(Modifier.height(WrappedSpacing.Lg))
@@ -184,7 +194,7 @@ fun WrappedErrorView(
     WrappedPageShell {
         Box(
             modifier = Modifier
-                .size(88.dp)
+                .size(92.dp)
                 .clip(MaterialShapes.SoftBurst.toShape())
                 .background(MaterialTheme.colorScheme.errorContainer),
             contentAlignment = Alignment.Center,
@@ -193,7 +203,7 @@ fun WrappedErrorView(
                 painter = painterResource(R.drawable.refresh),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(38.dp),
             )
         }
         Spacer(Modifier.height(WrappedSpacing.Lg))
@@ -238,7 +248,8 @@ fun WrappedIntroPage(
     isPaused: Boolean,
     onStart: () -> Unit,
 ) {
-    val emblemShape = rememberMorphingArtworkShape(
+    val reducedMotion = rememberReducedMotion()
+    val morphState = rememberMorphingArtworkState(
         enabled = true,
         isPlaying = isVisible && !isPaused,
         fallbackShape = MaterialShapes.Cookie9Sided.toShape(),
@@ -253,17 +264,35 @@ fun WrappedIntroPage(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 modifier = Modifier
-                    .size(136.dp)
-                    .clip(emblemShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .size(168.dp)
+                    .wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
                 contentAlignment = Alignment.Center,
             ) {
+                // Expressive floating accent stamps behind the morphing emblem
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-6).dp, y = 4.dp)
+                        .size(44.dp)
+                        .clip(MaterialShapes.Sunny.toShape())
+                        .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = 6.dp, y = (-6).dp)
+                        .size(34.dp)
+                        .clip(MaterialShapes.Clover4Leaf.toShape())
+                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f)),
+                )
+                // Clip the app icon directly to the morphing shape (no circle-inside-cookie mismatch).
                 Image(
                     painter = painterResource(id = R.drawable.icon),
                     contentDescription = stringResource(id = R.string.wrapped_logo_content_description),
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(92.dp)
-                        .clip(CircleShape),
+                        .size(132.dp)
+                        .clip(morphState.shape),
                 )
             }
 
@@ -271,14 +300,16 @@ fun WrappedIntroPage(
 
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+                contentColor = MaterialTheme.colorScheme.primary,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 90, reducedMotion = reducedMotion),
             ) {
                 Text(
                     text = "${WrappedConstants.YEAR} Wrapped",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = "tnum",
                     ),
                 )
@@ -290,19 +321,21 @@ fun WrappedIntroPage(
                 text = stringResource(R.string.wrapped_intro_title),
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-1.8).sp,
+                    letterSpacing = (-2.0).sp,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 150, reducedMotion = reducedMotion),
             )
 
             Spacer(Modifier.height(WrappedSpacing.Sm))
 
             Text(
                 text = stringResource(R.string.wrapped_intro_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 210, reducedMotion = reducedMotion),
             )
         }
 
@@ -312,8 +345,10 @@ fun WrappedIntroPage(
                 shape = CircleShape,
                 pressedShape = RoundedCornerShape(16.dp),
             ),
-            contentPadding = PaddingValues(horizontal = 32.dp),
-            modifier = Modifier.height(56.dp),
+            contentPadding = PaddingValues(horizontal = 34.dp),
+            modifier = Modifier
+                .height(58.dp)
+                .wrappedStaggeredEntrance(isVisible, delayMillis = 270, reducedMotion = reducedMotion),
         ) {
             Text(
                 text = stringResource(R.string.wrapped_intro_button),
@@ -341,65 +376,88 @@ fun WrappedTimePage(
         Animatable(if (reducedMotion) state.totalMinutes.toFloat() else 0f)
     }
     val formatter = remember { NumberFormat.getIntegerInstance() }
+    val haloMorph = rememberMorphingArtworkState(
+        enabled = true,
+        isPlaying = isVisible,
+        fallbackShape = MaterialShapes.SoftBurst.toShape(),
+    )
 
     LaunchedEffect(isVisible, state.totalMinutes, reducedMotion) {
         if (!isVisible) return@LaunchedEffect
         if (reducedMotion || state.totalMinutes <= 0L) {
             animatedMinutes.snapTo(state.totalMinutes.toFloat())
         } else {
+            animatedMinutes.snapTo(0f)
             animatedMinutes.animateTo(
                 targetValue = state.totalMinutes.toFloat(),
-                animationSpec = tween(durationMillis = 760, easing = CountEasing),
+                animationSpec = tween(durationMillis = 820, easing = CountEasing),
             )
         }
     }
 
-    val durationText = remember(state.totalPlayTimeMs) {
+    val durationText = remember(state.totalPlayTimeMs, state.totalMinutes) {
         formatExpressiveDuration(state.totalPlayTimeMs.coerceAtLeast(state.totalMinutes * 60_000L))
     }
-    val badgeShape = MaterialShapes.Cookie4Sided.toShape()
 
     WrappedPageShell {
         WrappedChapterPill(
             label = stringResource(R.string.total_listening_time),
             iconRes = R.drawable.headphones,
-        )
-
-        Spacer(Modifier.height(WrappedSpacing.Xl))
-
-        Text(
-            text = durationText,
-            style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 62.sp,
-                lineHeight = 66.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-2.2).sp,
-                fontFeatureSettings = "tnum",
-            ),
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        val displayMinutes = animatedMinutes.value.roundToLong().coerceIn(0L, state.totalMinutes.coerceAtLeast(0L))
-        Text(
-            text = stringResource(R.string.wrapped_minutes_exact, formatter.format(displayMinutes)),
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            badgeShape = MaterialShapes.Sunny.toShape(),
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
         )
 
         Spacer(Modifier.height(WrappedSpacing.Lg))
 
+        Box(
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 80, reducedMotion = reducedMotion),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(214.dp)
+                    .clip(haloMorph.shape)
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    text = durationText,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 58.sp,
+                        lineHeight = 62.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-2.2).sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(6.dp))
+                val displayMinutes = animatedMinutes.value.roundToLong().coerceIn(0L, state.totalMinutes.coerceAtLeast(0L))
+                Text(
+                    text = stringResource(R.string.wrapped_minutes_exact, formatter.format(displayMinutes)),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(WrappedSpacing.Lg))
+
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 160, reducedMotion = reducedMotion),
         ) {
             Text(
                 text = quip,
@@ -413,31 +471,37 @@ fun WrappedTimePage(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             TimeStatTile(
                 iconRes = R.drawable.music_note,
                 count = formatter.format(state.uniqueSongCount),
                 label = stringResource(R.string.songs),
-                badgeShape = badgeShape,
-                shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 6.dp, bottomEnd = 6.dp),
-                modifier = Modifier.weight(1f),
+                badgeShape = MaterialShapes.Cookie4Sided.toShape(),
+                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .wrappedStaggeredEntrance(isVisible, delayMillis = 220, reducedMotion = reducedMotion),
             )
             TimeStatTile(
                 iconRes = R.drawable.artist,
                 count = formatter.format(state.uniqueArtistCount),
                 label = stringResource(R.string.artists),
-                badgeShape = badgeShape,
-                shape = RoundedCornerShape(6.dp),
-                modifier = Modifier.weight(1f),
+                badgeShape = MaterialShapes.Cookie6Sided.toShape(),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .wrappedStaggeredEntrance(isVisible, delayMillis = 270, reducedMotion = reducedMotion),
             )
             TimeStatTile(
                 iconRes = R.drawable.album,
                 count = formatter.format(state.uniqueAlbumCount),
                 label = stringResource(R.string.albums),
-                badgeShape = badgeShape,
-                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp),
-                modifier = Modifier.weight(1f),
+                badgeShape = MaterialShapes.Sunny.toShape(),
+                shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .wrappedStaggeredEntrance(isVisible, delayMillis = 320, reducedMotion = reducedMotion),
             )
         }
     }
@@ -455,7 +519,7 @@ private fun TimeStatTile(
     Surface(
         modifier = modifier,
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
@@ -467,7 +531,7 @@ private fun TimeStatTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(34.dp)
                     .clip(badgeShape)
                     .background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
@@ -476,7 +540,7 @@ private fun TimeStatTile(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
             Text(
@@ -498,9 +562,13 @@ private fun TimeStatTile(
     }
 }
 
+/**
+ * Vinyl disc playback spotlight for Top Song with grooves, spinning artwork center label,
+ * live [CircularWavyProgressIndicator], and morphing play/pause badge.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun WrappedSpotlightPage(
+fun WrappedVinylSpotlightPage(
     eyebrow: String,
     @DrawableRes eyebrowIconRes: Int,
     title: String,
@@ -509,32 +577,46 @@ fun WrappedSpotlightPage(
     playsCount: Int,
     imageUrl: String?,
     imageDescription: String,
-    artworkShape: Shape,
-    sealShape: Shape,
     @DrawableRes fallbackIconRes: Int,
+    isVisible: Boolean,
+    isPlayingPreview: Boolean,
+    isMuted: Boolean,
+    previewProgress: Float,
+    onTogglePlay: () -> Unit,
 ) {
+    val reducedMotion = rememberReducedMotion()
     val durationLabel = remember(durationMs) {
         durationMs.takeIf { it > 0L }?.let(::formatExpressiveDuration)
     }
+    val sealShape = MaterialShapes.Sunny.toShape()
 
     WrappedPageShell {
-        WrappedChapterPill(label = eyebrow, iconRes = eyebrowIconRes)
+        WrappedChapterPill(
+            label = eyebrow,
+            iconRes = eyebrowIconRes,
+            badgeShape = sealShape,
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
+        )
 
-        Spacer(Modifier.height(WrappedSpacing.Xl))
+        Spacer(Modifier.height(WrappedSpacing.Lg))
 
-        Box(contentAlignment = Alignment.TopEnd) {
-            WrappedArtwork(
+        Box(
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 80, reducedMotion = reducedMotion),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            WrappedVinylDisc(
                 imageUrl = imageUrl,
-                contentDescription = imageDescription,
-                shape = artworkShape,
+                imageDescription = imageDescription,
                 fallbackIconRes = fallbackIconRes,
-                size = 240.dp,
-                placeholderContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
-                placeholderTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                isPlaying = isPlayingPreview,
+                isMuted = isMuted,
+                previewProgress = previewProgress,
+                onTogglePlay = onTogglePlay,
+                size = 248.dp,
             )
             Box(
                 modifier = Modifier
-                    .offset(x = 12.dp, y = (-12).dp)
+                    .offset(x = 8.dp, y = (-6).dp)
                     .size(58.dp)
                     .clip(sealShape)
                     .background(MaterialTheme.colorScheme.primary),
@@ -551,61 +633,166 @@ fun WrappedSpotlightPage(
             }
         }
 
-        Spacer(Modifier.height(WrappedSpacing.Xl))
+        Spacer(Modifier.height(WrappedSpacing.Lg))
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(30.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        SpotlightDetailCard(
+            title = title,
+            subtitle = subtitle,
+            durationLabel = durationLabel,
+            playsCount = playsCount,
+            sealShape = sealShape,
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 160, reducedMotion = reducedMotion),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun WrappedSpotlightPage(
+    eyebrow: String,
+    @DrawableRes eyebrowIconRes: Int,
+    title: String,
+    subtitle: String?,
+    durationMs: Long,
+    playsCount: Int,
+    imageUrl: String?,
+    imageDescription: String,
+    sealShape: Shape,
+    @DrawableRes fallbackIconRes: Int,
+    isVisible: Boolean,
+    isPlayingPreview: Boolean,
+    previewProgress: Float,
+) {
+    val reducedMotion = rememberReducedMotion()
+    val durationLabel = remember(durationMs) {
+        durationMs.takeIf { it > 0L }?.let(::formatExpressiveDuration)
+    }
+    val morphState = rememberMorphingArtworkState(
+        enabled = true,
+        isPlaying = isVisible && (isPlayingPreview || previewProgress > 0f || !reducedMotion),
+        fallbackShape = sealShape,
+    )
+
+    WrappedPageShell {
+        WrappedChapterPill(
+            label = eyebrow,
+            iconRes = eyebrowIconRes,
+            badgeShape = sealShape,
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
+        )
+
+        Spacer(Modifier.height(WrappedSpacing.Lg))
+
+        Box(
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 80, reducedMotion = reducedMotion),
+            contentAlignment = Alignment.TopEnd,
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 28.dp, y = 28.dp)
-                        .size(104.dp)
-                        .clip(sealShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            WrappedMorphingArtworkFrame(
+                morphState = morphState,
+                imageUrl = imageUrl,
+                contentDescription = imageDescription,
+                fallbackIconRes = fallbackIconRes,
+                size = 256.dp,
+                progress = previewProgress,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                progressColor = MaterialTheme.colorScheme.primary,
+                strokeWidth = 5.dp,
+                gap = 12.dp,
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = 8.dp, y = (-6).dp)
+                    .size(58.dp)
+                    .clip(sealShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "#1",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onPrimary,
                 )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = WrappedSpacing.Lg, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            }
+        }
+
+        Spacer(Modifier.height(WrappedSpacing.Lg))
+
+        SpotlightDetailCard(
+            title = title,
+            subtitle = subtitle,
+            durationLabel = durationLabel,
+            playsCount = playsCount,
+            sealShape = sealShape,
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 160, reducedMotion = reducedMotion),
+        )
+    }
+}
+
+@Composable
+private fun SpotlightDetailCard(
+    title: String,
+    subtitle: String?,
+    durationLabel: String?,
+    playsCount: Int,
+    sealShape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 28.dp, y = 28.dp)
+                    .size(104.dp)
+                    .clip(sealShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = WrappedSpacing.Lg, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.4).sp,
+                    ),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.4).sp,
-                        ),
+                        text = subtitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (durationLabel != null || playsCount > 0) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (durationLabel != null) {
-                                StatBadge(text = durationLabel)
-                            }
-                            if (playsCount > 0) {
-                                StatBadge(text = stringResource(R.string.wrapped_plays_count, playsCount))
-                            }
+                }
+                if (durationLabel != null || playsCount > 0) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (durationLabel != null) {
+                            StatBadge(text = durationLabel)
+                        }
+                        if (playsCount > 0) {
+                            StatBadge(text = stringResource(R.string.wrapped_plays_count, playsCount))
                         }
                     }
                 }
@@ -618,12 +805,12 @@ fun WrappedSpotlightPage(
 private fun StatBadge(text: String) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.11f),
+        color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum",
@@ -653,10 +840,16 @@ fun WrappedRankedListPage(
     @DrawableRes fallbackIconRes: Int,
     isVisible: Boolean,
 ) {
+    val reducedMotion = rememberReducedMotion()
     val maxTime = remember(entries) { entries.maxOfOrNull { it.timeMs }?.coerceAtLeast(1L) ?: 1L }
 
     WrappedPageShell {
-        WrappedChapterPill(label = heading, iconRes = iconRes)
+        WrappedChapterPill(
+            label = heading,
+            iconRes = iconRes,
+            badgeShape = sealShape,
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
+        )
 
         Spacer(Modifier.height(WrappedSpacing.Lg))
 
@@ -664,7 +857,9 @@ fun WrappedRankedListPage(
         val rest = entries.drop(1)
 
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrappedStaggeredEntrance(isVisible, delayMillis = 70, reducedMotion = reducedMotion),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -676,7 +871,7 @@ fun WrappedRankedListPage(
                         .offset(x = 24.dp, y = 24.dp)
                         .size(92.dp)
                         .clip(sealShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                 )
                 Row(
                     modifier = Modifier
@@ -686,7 +881,7 @@ fun WrappedRankedListPage(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(sealShape)
                             .background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center,
@@ -706,7 +901,7 @@ fun WrappedRankedListPage(
                         contentDescription = lead.imageDescription,
                         shape = artworkShape,
                         fallbackIconRes = fallbackIconRes,
-                        size = 62.dp,
+                        size = 64.dp,
                         placeholderContainer = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
                         placeholderTint = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -764,6 +959,11 @@ fun WrappedRankedListPage(
                         fallbackIconRes = fallbackIconRes,
                         shape = wrappedGroupShape(idx, rest.size),
                         isVisible = isVisible,
+                        modifier = Modifier.wrappedStaggeredEntrance(
+                            isVisible = isVisible,
+                            delayMillis = 120 + idx * 55,
+                            reducedMotion = reducedMotion,
+                        ),
                     )
                 }
             }
@@ -788,7 +988,7 @@ fun WrappedTopSongsPage(songs: List<SongWithStats>, isVisible: Boolean) {
                 imageDescription = artDesc,
             )
         },
-        artworkShape = RoundedCornerShape(14.dp),
+        artworkShape = MaterialShapes.Cookie9Sided.toShape(),
         sealShape = MaterialShapes.Sunny.toShape(),
         fallbackIconRes = R.drawable.music_note,
         isVisible = isVisible,
@@ -813,8 +1013,8 @@ fun WrappedTopArtistsPage(artists: List<Artist>, isVisible: Boolean) {
                 imageDescription = artistDesc,
             )
         },
-        artworkShape = CircleShape,
-        sealShape = MaterialShapes.Clover8Leaf.toShape(),
+        artworkShape = MaterialShapes.Clover8Leaf.toShape(),
+        sealShape = MaterialShapes.Cookie6Sided.toShape(),
         fallbackIconRes = R.drawable.person,
         isVisible = isVisible,
     )
@@ -838,8 +1038,8 @@ fun WrappedAlbumsPage(albums: List<Album>, isVisible: Boolean) {
                 imageDescription = stringResource(R.string.album_art_for, title),
             )
         },
-        artworkShape = RoundedCornerShape(14.dp),
-        sealShape = MaterialShapes.Arch.toShape(),
+        artworkShape = MaterialShapes.Arch.toShape(),
+        sealShape = MaterialShapes.SoftBurst.toShape(),
         fallbackIconRes = R.drawable.album,
         isVisible = isVisible,
     )
@@ -849,12 +1049,19 @@ fun WrappedAlbumsPage(albums: List<Album>, isVisible: Boolean) {
 @Composable
 fun WrappedPlaylistPage(
     playlistState: PlaylistCreationState,
+    isVisible: Boolean,
+    isPlayingPreview: Boolean,
     onCreatePlaylist: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
 ) {
     val reducedMotion = rememberReducedMotion()
     val effectSpec = if (reducedMotion) snap<Float>() else MaterialTheme.motionScheme.fastEffectsSpec()
     val scaleSpec = if (reducedMotion) snap<Float>() else MaterialTheme.motionScheme.defaultSpatialSpec()
+    val coverMorph = rememberMorphingArtworkState(
+        enabled = true,
+        isPlaying = isVisible && isPlayingPreview,
+        fallbackShape = MaterialShapes.Cookie12Sided.toShape(),
+    )
     val (imageRes, imageName) = remember {
         if (WrappedConstants.YEAR % 2 == 0) R.drawable.wrappedtwo to "wrappedtwo"
         else R.drawable.newwrapped to "newwrapped"
@@ -864,15 +1071,20 @@ fun WrappedPlaylistPage(
         WrappedChapterPill(
             label = stringResource(R.string.wrapped_playlist_title, WrappedConstants.YEAR.toString()),
             iconRes = R.drawable.playlist_library,
+            badgeShape = MaterialShapes.Cookie6Sided.toShape(),
+            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
         )
 
         Spacer(Modifier.height(WrappedSpacing.Lg))
 
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrappedStaggeredEntrance(isVisible, delayMillis = 80, reducedMotion = reducedMotion),
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Box(
@@ -893,8 +1105,8 @@ fun WrappedPlaylistPage(
                         painter = painterResource(id = imageRes),
                         contentDescription = stringResource(R.string.album_cover_desc),
                         modifier = Modifier
-                            .size(216.dp)
-                            .clip(RoundedCornerShape(24.dp)),
+                            .size(220.dp)
+                            .clip(coverMorph.shape),
                         contentScale = ContentScale.Crop,
                     )
                     Spacer(Modifier.height(18.dp))
@@ -926,8 +1138,10 @@ fun WrappedPlaylistPage(
                 disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
                 disabledContentColor = MaterialTheme.colorScheme.onPrimary,
             ),
-            contentPadding = PaddingValues(horizontal = 28.dp),
-            modifier = Modifier.height(56.dp),
+            contentPadding = PaddingValues(horizontal = 30.dp),
+            modifier = Modifier
+                .height(58.dp)
+                .wrappedStaggeredEntrance(isVisible, delayMillis = 160, reducedMotion = reducedMotion),
         ) {
             AnimatedContent(
                 targetState = playlistState,
@@ -977,10 +1191,14 @@ fun WrappedRecapPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val reducedMotion = rememberReducedMotion()
     val graphicsLayer = rememberGraphicsLayer()
     var isSharing by remember { mutableStateOf(false) }
+    var cardStyle by remember { mutableStateOf(WrappedShareCardStyle.Poster) }
     val shareErrorText = stringResource(R.string.wrapped_share_error)
     val actionShapes = ButtonDefaults.shapes(shape = CircleShape, pressedShape = RoundedCornerShape(16.dp))
+    val styleEffectSpec = if (reducedMotion) snap<Float>() else MaterialTheme.motionScheme.fastEffectsSpec()
+    val styleSpatialSpec = if (reducedMotion) snap<Float>() else MaterialTheme.motionScheme.defaultSpatialSpec()
 
     Box(
         modifier = Modifier
@@ -1018,7 +1236,38 @@ fun WrappedRecapPage(
                 textAlign = TextAlign.Center,
             )
 
-            Spacer(Modifier.height(WrappedSpacing.Md))
+            Spacer(Modifier.height(14.dp))
+
+            // Connected M3E toggle group switching Poster / Vinyl share card styles
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToggleButton(
+                    checked = cardStyle == WrappedShareCardStyle.Poster,
+                    onCheckedChange = { cardStyle = WrappedShareCardStyle.Poster },
+                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                    modifier = Modifier.semantics { role = Role.RadioButton },
+                ) {
+                    Text(
+                        text = stringResource(R.string.wrapped_card_style_poster),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+                ToggleButton(
+                    checked = cardStyle == WrappedShareCardStyle.Vinyl,
+                    onCheckedChange = { cardStyle = WrappedShareCardStyle.Vinyl },
+                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                    modifier = Modifier.semantics { role = Role.RadioButton },
+                ) {
+                    Text(
+                        text = stringResource(R.string.wrapped_card_style_vinyl),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
 
             Box(
                 modifier = Modifier.drawWithContent {
@@ -1028,7 +1277,16 @@ fun WrappedRecapPage(
                     drawLayer(graphicsLayer)
                 },
             ) {
-                WrappedAtmCard(state = state)
+                AnimatedContent(
+                    targetState = cardStyle,
+                    transitionSpec = {
+                        (fadeIn(styleEffectSpec) + scaleIn(initialScale = 0.94f, animationSpec = styleSpatialSpec))
+                            .togetherWith(fadeOut(styleEffectSpec) + scaleOut(targetScale = 0.96f, animationSpec = styleEffectSpec))
+                    },
+                    label = "wrappedShareCardStyle",
+                ) { activeStyle ->
+                    WrappedAtmCard(state = state, style = activeStyle)
+                }
             }
 
             Spacer(Modifier.height(WrappedSpacing.Lg))

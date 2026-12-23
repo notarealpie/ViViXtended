@@ -27,8 +27,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -42,13 +44,43 @@ class WrappedAudioService(
     private val uriCache = ConcurrentHashMap<String, Uri>()
     private var player: ExoPlayer? = null
     private var playbackJob: Job? = null
+    private var progressJob: Job? = null
     private var currentTrackId: String? = null
     private var isPausedExternally = false
 
     private val _isMuted = MutableStateFlow(true)
     val isMuted = _isMuted.asStateFlow()
 
+    private val _isPlayingPreview = MutableStateFlow(false)
+    val isPlayingPreview = _isPlayingPreview.asStateFlow()
+
+    private val _previewProgress = MutableStateFlow(0f)
+    val previewProgress = _previewProgress.asStateFlow()
+
     private var pendingPreviewSeek = false
+
+    private fun startProgressUpdates() {
+        if (progressJob?.isActive == true) return
+        progressJob = scope.launch {
+            while (isActive) {
+                val exo = player
+                if (exo != null && exo.isPlaying && !_isMuted.value) {
+                    val dur = exo.duration
+                    _previewProgress.value = if (dur > 0L) {
+                        (exo.currentPosition.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                }
+                delay(120L)
+            }
+        }
+    }
+
+    private fun stopProgressUpdates() {
+        progressJob?.cancel()
+        progressJob = null
+    }
 
     private suspend fun ensurePlayer(): ExoPlayer = withContext(Dispatchers.Main.immediate) {
         player ?: ExoPlayer.Builder(context.applicationContext).build().apply {
@@ -70,6 +102,12 @@ class WrappedAudioService(
                     }
                 }
 
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    val active = isPlaying && !_isMuted.value
+                    _isPlayingPreview.value = active
+                    if (active) startProgressUpdates() else stopProgressUpdates()
+                }
+
                 override fun onPlayerError(error: PlaybackException) {
                     Timber.tag("WrappedAudioService").w(error, "Wrapped audio playback error")
                 }
@@ -82,6 +120,9 @@ class WrappedAudioService(
         _isMuted.value = nextMuted
         scope.launch {
             player?.volume = if (nextMuted) 0f else 1f
+            val active = !nextMuted && player?.isPlaying == true
+            _isPlayingPreview.value = active
+            if (active) startProgressUpdates() else stopProgressUpdates()
         }
         return nextMuted
     }
@@ -123,18 +164,23 @@ class WrappedAudioService(
         isPausedExternally = paused
         if (paused) {
             player?.pause()
+            _isPlayingPreview.value = false
+            stopProgressUpdates()
         } else if (!_isMuted.value) {
             player?.play()
         }
     }
 
     fun release() {
+        stopProgressUpdates()
         playbackJob?.cancel()
         scope.cancel()
         uriCache.clear()
         player?.release()
         player = null
         currentTrackId = null
+        _isPlayingPreview.value = false
+        _previewProgress.value = 0f
     }
 
     private suspend fun resolveUri(songId: String?): Uri {

@@ -6,12 +6,18 @@
 package com.music.vivi.ui.screens.wrapped.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,23 +34,41 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +78,8 @@ import coil3.compose.AsyncImage
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
+import com.music.vivi.R
+import com.music.vivi.ui.component.MorphingArtworkState
 import com.music.vivi.ui.component.rememberArtworkColorScheme
 import com.music.vivi.ui.screens.wrapped.WrappedPage
 import com.music.vivi.ui.screens.wrapped.WrappedState
@@ -61,6 +87,7 @@ import com.music.vivi.ui.theme.LocalActiveThemeColor
 import com.music.vivi.ui.theme.LocalPureBlack
 import com.music.vivi.ui.theme.pureBlack
 import com.music.vivi.ui.utils.rememberReducedMotion
+import kotlinx.coroutines.delay
 
 object WrappedSpacing {
     val Xs = 4.dp
@@ -71,22 +98,23 @@ object WrappedSpacing {
     val Xxl = 48.dp
 }
 
-private val TimeSeed = Color(0xFFE11D48)
-private val SongSeed = Color(0xFF16A34A)
-private val ArtistSeed = Color(0xFFEA580C)
-private val AlbumSeed = Color(0xFF2563EB)
-private val PlaylistSeed = Color(0xFF0891B2)
+// Vibrant expressive seeds per chapter so Wrapped feels luminous and joyful, never gloomy.
+private val TimeSeed = Color(0xFFFF3D7F)
+private val SongSeed = Color(0xFF00C853)
+private val ArtistSeed = Color(0xFFFF6D00)
+private val AlbumSeed = Color(0xFF3D5AFE)
+private val PlaylistSeed = Color(0xFF00B8D4)
 
 @Composable
 private fun rememberSeedColorScheme(seed: Color, isPureBlack: Boolean): ColorScheme {
     val style = if (seed.toArgb() == 0xFF000000.toInt()) {
         PaletteStyle.Monochrome
     } else {
-        PaletteStyle.Expressive
+        PaletteStyle.Vibrant
     }
     val base = rememberDynamicColorScheme(
         seedColor = seed,
-        isDark = true,
+        isDark = isPureBlack,
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
         style = style,
     )
@@ -128,21 +156,9 @@ fun rememberWrappedPageSchemes(state: WrappedState): Map<WrappedPage, ColorSchem
     }
 }
 
-fun WrappedPage.chapterLabel(): String = when (this) {
-    WrappedPage.Intro -> "Wrapped"
-    WrappedPage.Time -> "Sound"
-    WrappedPage.TopSong -> "Top Song"
-    WrappedPage.TopSongs -> "Top Songs"
-    WrappedPage.TopArtist -> "Top Artist"
-    WrappedPage.TopArtists -> "Top Artists"
-    WrappedPage.TopAlbums -> "Top Albums"
-    WrappedPage.Playlist -> "Playlist"
-    WrappedPage.Recap -> "Recap"
-}
-
 fun wrappedGroupShape(index: Int, count: Int): Shape {
-    val outer = 24.dp
-    val inner = 6.dp
+    val outer = 26.dp
+    val inner = 8.dp
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
@@ -151,13 +167,54 @@ fun wrappedGroupShape(index: Int, count: Int): Shape {
     }
 }
 
+/**
+ * Staggered spring entrance animation so each chapter's pill, hero, card, and badges land rhythmically.
+ */
+@Composable
+fun Modifier.wrappedStaggeredEntrance(
+    isVisible: Boolean,
+    delayMillis: Int = 0,
+    reducedMotion: Boolean = rememberReducedMotion(),
+    offsetYPx: Float = 42f,
+): Modifier {
+    val progress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+
+    LaunchedEffect(isVisible, reducedMotion) {
+        if (reducedMotion) {
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (isVisible) {
+            if (delayMillis > 0) delay(delayMillis.toLong())
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        } else {
+            progress.snapTo(0f)
+        }
+    }
+
+    return this.graphicsLayer {
+        val p = progress.value
+        alpha = p.coerceIn(0f, 1f)
+        translationY = (1f - p) * offsetYPx
+        val s = 0.93f + 0.07f * p
+        scaleX = s
+        scaleY = s
+    }
+}
+
 @Composable
 fun WrappedPageShell(
     modifier: Modifier = Modifier,
     verticalArrangement: Arrangement.Vertical = Arrangement.Center,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
-    topPadding: Dp = 88.dp,
-    bottomPadding: Dp = 96.dp,
+    topPadding: Dp = 92.dp,
+    bottomPadding: Dp = 148.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -183,33 +240,44 @@ fun WrappedPageShell(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WrappedChapterPill(
     label: String,
     @DrawableRes iconRes: Int,
     modifier: Modifier = Modifier,
+    badgeShape: Shape = MaterialShapes.Cookie6Sided.toShape(),
 ) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+        shadowElevation = 2.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier = Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(badgeShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )
         }
@@ -251,6 +319,234 @@ fun WrappedArtwork(
     }
 }
 
+/**
+ * Renders artwork clipped to a live [MorphingArtworkState] with an optional concentric
+ * morphed progress perimeter hugging the shape contour.
+ */
+@Composable
+fun WrappedMorphingArtworkFrame(
+    morphState: MorphingArtworkState,
+    imageUrl: String?,
+    contentDescription: String,
+    @DrawableRes fallbackIconRes: Int,
+    size: Dp,
+    progress: Float,
+    modifier: Modifier = Modifier,
+    trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+    progressColor: Color = MaterialTheme.colorScheme.primary,
+    strokeWidth: Dp = 4.dp,
+    gap: Dp = 10.dp,
+) {
+    val density = LocalDensity.current
+    val strokePx = with(density) { strokeWidth.toPx() }
+    val insetPx = with(density) { (strokeWidth * 0.5f).toPx() }
+    val artSize = (size - (gap + strokeWidth) * 2).coerceAtLeast(48.dp)
+
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val perimeter = morphState.buildPerimeterPath(this.size, insetPx = insetPx)
+            if (perimeter != null) {
+                drawPath(
+                    path = perimeter.asComposePath(),
+                    color = trackColor,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
+            if (progress > 0.002f) {
+                val segment = morphState.buildProgressSegment(
+                    size = this.size,
+                    insetPx = insetPx,
+                    progressFraction = progress,
+                )
+                if (segment != null) {
+                    drawPath(
+                        path = segment.asComposePath(),
+                        color = progressColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                }
+            }
+        }
+        WrappedArtwork(
+            imageUrl = imageUrl,
+            contentDescription = contentDescription,
+            shape = morphState.shape,
+            fallbackIconRes = fallbackIconRes,
+            size = artSize,
+            placeholderContainer = MaterialTheme.colorScheme.primaryContainer,
+            placeholderTint = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+}
+
+/**
+ * Interactive vinyl disc playback hero with concentric grooves, specular sheen,
+ * rotating artwork label, and a live [CircularWavyProgressIndicator] progress ring.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun WrappedVinylDisc(
+    imageUrl: String?,
+    imageDescription: String,
+    @DrawableRes fallbackIconRes: Int,
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    previewProgress: Float,
+    onTogglePlay: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 236.dp,
+) {
+    val reducedMotion = rememberReducedMotion()
+    var rotation by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(isPlaying, reducedMotion) {
+        if (!isPlaying || reducedMotion) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    rotation = (rotation + dt * 42f) % 360f
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
+
+    val badgeCorner by animateDpAsState(
+        targetValue = if (isPlaying) 14.dp else 28.dp,
+        animationSpec = if (reducedMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
+        label = "vinylBadgeCorner",
+    )
+    val accent = MaterialTheme.colorScheme.primary
+    val accentContainer = MaterialTheme.colorScheme.primaryContainer
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    val strokePx = with(LocalDensity.current) { 5.dp.toPx() }
+    val discStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
+    val discSize = size - 22.dp
+    val labelSize = discSize * 0.50f
+    val waveAmplitude = if (isPlaying && !isMuted && !reducedMotion) 1f else 0f
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(if (isMuted || !isPlaying) R.string.play else R.string.pause),
+                onClick = onTogglePlay,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularWavyProgressIndicator(
+            progress = { if (isMuted) 0f else previewProgress.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxSize(),
+            color = accent,
+            trackColor = trackColor,
+            stroke = discStroke,
+            trackStroke = discStroke,
+            amplitude = { waveAmplitude },
+            wavelength = 22.dp,
+        )
+
+        Box(
+            modifier = Modifier
+                .size(discSize)
+                .graphicsLayer { rotationZ = rotation },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r = this.size.minDimension * 0.5f
+                val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                // Matte dark vinyl base
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF2B2B31), Color(0xFF131317), Color(0xFF0A0A0C)),
+                        center = center,
+                        radius = r,
+                    ),
+                    radius = r,
+                    center = center,
+                )
+                // Rotating iridescent sheen wedge
+                drawCircle(
+                    brush = Brush.sweepGradient(
+                        0.0f to Color.Transparent,
+                        0.08f to accent.copy(alpha = 0.24f),
+                        0.16f to Color.White.copy(alpha = 0.14f),
+                        0.26f to Color.Transparent,
+                        0.56f to Color.Transparent,
+                        0.64f to accent.copy(alpha = 0.20f),
+                        0.72f to Color.White.copy(alpha = 0.12f),
+                        0.82f to Color.Transparent,
+                        1.0f to Color.Transparent,
+                        center = center,
+                    ),
+                    radius = r * 0.98f,
+                    center = center,
+                )
+                // Fine vinyl grooves
+                val grooveRatios = floatArrayOf(0.92f, 0.85f, 0.78f, 0.71f, 0.64f, 0.58f)
+                for (ratio in grooveRatios) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.08f),
+                        radius = r * ratio,
+                        center = center,
+                        style = Stroke(width = 1.2f),
+                    )
+                }
+            }
+
+            // Center artwork label with small spindle hole
+            Box(contentAlignment = Alignment.Center) {
+                WrappedArtwork(
+                    imageUrl = imageUrl,
+                    contentDescription = imageDescription,
+                    shape = CircleShape,
+                    fallbackIconRes = fallbackIconRes,
+                    size = labelSize,
+                    placeholderContainer = accentContainer,
+                    placeholderTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF131317)),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accentContainer),
+                )
+            }
+        }
+
+        // Dynamic morphing play/pause badge anchored at bottom-right
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(6.dp)
+                .size(48.dp),
+            shape = RoundedCornerShape(badgeCorner),
+            color = accent,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 4.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(if (isPlaying && !isMuted) R.drawable.pause else R.drawable.play),
+                    contentDescription = stringResource(if (isPlaying && !isMuted) R.string.pause else R.string.play),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WrappedProportionRow(
@@ -268,17 +564,28 @@ fun WrappedProportionRow(
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = rememberReducedMotion()
-    val barSpec: FiniteAnimationSpec<Float> = if (reducedMotion) snap() else tween(durationMillis = 520)
+    val barSpec: FiniteAnimationSpec<Float> = if (reducedMotion) {
+        snap()
+    } else {
+        spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow)
+    }
     val animatedFraction by animateFloatAsState(
         targetValue = if (isVisible) fraction.coerceIn(0.08f, 1f) else 0f,
         animationSpec = barSpec,
         label = "wrappedBar",
     )
+    val rankShape = when (rank % 3) {
+        0 -> MaterialShapes.Cookie4Sided.toShape()
+        1 -> MaterialShapes.Cookie6Sided.toShape()
+        else -> MaterialShapes.Sunny.toShape()
+    }
+    val strokePx = with(LocalDensity.current) { 5.dp.toPx() }
+    val barStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
@@ -287,16 +594,23 @@ fun WrappedProportionRow(
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "$rank",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontFeatureSettings = "tnum",
-                ),
-                modifier = Modifier.width(26.dp),
-                textAlign = TextAlign.Center,
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(rankShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "$rank",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+            }
             Spacer(Modifier.width(10.dp))
             WrappedArtwork(
                 imageUrl = imageUrl,
@@ -310,7 +624,7 @@ fun WrappedProportionRow(
             Spacer(Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -328,8 +642,8 @@ fun WrappedProportionRow(
                         Text(
                             text = trailing,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontFeatureSettings = "tnum",
                             ),
                             maxLines = 1,
@@ -346,21 +660,19 @@ fun WrappedProportionRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(
+                LinearWavyProgressIndicator(
+                    progress = { animatedFraction },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(animatedFraction)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
+                        .height(10.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    stroke = barStroke,
+                    trackStroke = barStroke,
+                    amplitude = { p -> if (p > 0f && rank == 2 && !reducedMotion) 0.7f else 0f },
+                    wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength * 0.75f,
+                    stopSize = 0.dp,
+                )
             }
         }
     }

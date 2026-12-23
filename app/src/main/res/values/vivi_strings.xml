@@ -623,6 +623,8 @@
     <string name="wrapped_top_artists_heading">Top Artists</string>
     <string name="wrapped_top_albums_heading">Top Albums</string>
     <string name="wrapped_minutes_exact">%s minutes listened</string>
+    <string name="wrapped_card_style_poster">Poster</string>
+    <string name="wrapped_card_style_vinyl">Vinyl</string>
 
     <!-- Equalizer UI -->
     <plurals name="profiles_count">
