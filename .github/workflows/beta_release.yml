@@ -2,6 +2,16 @@ name: Beta Release Build
 
 on:
   workflow_dispatch:
+    inputs:
+      custom_tag:
+        description: 'Custom Beta Tag (leave blank for automatic b<version>-r<run_number>)'
+        required: false
+        default: ''
+      build_foss:
+        description: 'Also build Universal FOSS APK (disable for fast GMS-only beta builds)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -15,18 +25,23 @@ jobs:
       should_release: ${{ steps.check_release.outputs.exists == 'false' }}
       version_code: ${{ steps.version_info.outputs.version_code }}
       version_name: ${{ steps.version_info.outputs.version_name }}
+      build_foss: ${{ steps.build_matrix.outputs.build_foss }}
+      matrix: ${{ steps.build_matrix.outputs.matrix }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-        with:
-          ref: alphav2
 
       - name: Extract Version Info
         id: version_info
         run: |
           VERSION_CODE=$(grep "versionCode =" app/build.gradle.kts | tr -d ' ' | cut -d= -f2)
           RAW_VERSION=$(grep "versionName =" app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
-          VERSION_NAME="$RAW_VERSION-r${{ github.run_number }}"
+          CUSTOM_TAG="${{ inputs.custom_tag }}"
+          if [ -n "$CUSTOM_TAG" ]; then
+            VERSION_NAME="${CUSTOM_TAG#b}"
+          else
+            VERSION_NAME="$RAW_VERSION-r${{ github.run_number }}"
+          fi
           echo "Extracted Version Code: $VERSION_CODE"
           echo "Extracted Version Name: $VERSION_NAME"
           echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
@@ -49,6 +64,17 @@ jobs:
             echo "Release b$VERSION_NAME does not exist. Proceeding with release."
           fi
 
+      - name: Determine Build Matrix
+        id: build_matrix
+        run: |
+          if [ "${{ inputs.build_foss }}" = "true" ]; then
+            echo "build_foss=true" >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"flavor":"gms","name":"Universal GMS","task":"assembleUniversalGmsRelease","releaseDir":"app/build/outputs/apk/universalGms/release/","artifactFile":"vivi.apk","cache_read_only":false},{"flavor":"foss","name":"Universal FOSS","task":"assembleUniversalFossRelease","releaseDir":"app/build/outputs/apk/universalFoss/release/","artifactFile":"izzydroid-universal-foss-release.apk","cache_read_only":true}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo "build_foss=false" >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"flavor":"gms","name":"Universal GMS","task":"assembleUniversalGmsRelease","releaseDir":"app/build/outputs/apk/universalGms/release/","artifactFile":"vivi.apk","cache_read_only":false}]}' >> "$GITHUB_OUTPUT"
+          fi
+
   build_apks:
     name: Build & Sign (${{ matrix.name }})
     needs: check_version
@@ -56,24 +82,12 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - flavor: foss
-            name: Universal FOSS
-            task: assembleUniversalFossRelease
-            releaseDir: app/build/outputs/apk/universalFoss/release/
-            artifactFile: izzydroid-universal-foss-release.apk
-          - flavor: gms
-            name: Universal GMS
-            task: assembleUniversalGmsRelease
-            releaseDir: app/build/outputs/apk/universalGms/release/
-            artifactFile: vivi.apk
+      matrix: ${{ fromJson(needs.check_version.outputs.matrix) }}
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
-          ref: alphav2
           submodules: recursive
 
       - name: Set up JDK 21
@@ -85,7 +99,8 @@ jobs:
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: true
+          cache-read-only: ${{ matrix.cache_read_only }}
+          cache-cleanup: on-success
 
       - name: Setup FFTW for Android
         uses: ./.github/actions/setup-fftw
@@ -112,7 +127,7 @@ jobs:
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
           VIVI_GITHUB_CLIENT_ID: ${{ secrets.VIVI_GITHUB_CLIENT_ID }}
           VIVI_GITHUB_CLIENT_SECRET: ${{ secrets.VIVI_GITHUB_CLIENT_SECRET }}
-        run: ./gradlew ${{ matrix.task }} -PbetaVersionName="b${{ needs.check_version.outputs.version_name }}" --no-configuration-cache --console=plain --warning-mode summary -x lint --max-workers=4
+        run: ./gradlew ${{ matrix.task }} -PbetaVersionName="b${{ needs.check_version.outputs.version_name }}" --console=plain --warning-mode summary -x lint -x lintVitalAnalyzeRelease --max-workers=4
 
       - name: Sign APK
         id: sign_apk
@@ -137,6 +152,14 @@ jobs:
           path: staged_artifact/${{ matrix.artifactFile }}
           retention-days: 1
 
+      - name: Upload R8 Mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping-${{ matrix.flavor }}
+          path: app/build/outputs/mapping/*/mapping.txt
+          if-no-files-found: warn
+          retention-days: 90
+
   publish_release:
     name: Publish Beta Release
     needs: [check_version, build_apks]
@@ -145,8 +168,6 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-        with:
-          ref: alphav2
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -154,6 +175,7 @@ jobs:
           python-version: '3.x'
 
       - name: Download FOSS APK
+        if: needs.check_version.outputs.build_foss == 'true'
         uses: actions/download-artifact@v4
         with:
           name: apk-foss
@@ -171,55 +193,75 @@ jobs:
           VERSION_NAME: ${{ needs.check_version.outputs.version_name }}
         shell: python
         run: |
-          import os, json, glob
+          import os, json
           version_code = os.environ.get('VERSION_CODE')
           version_name = os.environ.get('VERSION_NAME')
           changelog_file = f"Changelog/Betamd/{version_code}.md"
-          if not os.path.exists(changelog_file):
-              betamd_files = sorted(
-                  glob.glob("Changelog/Betamd/*.md"),
-                  key=lambda p: int(os.path.splitext(os.path.basename(p))[0]) if os.path.splitext(os.path.basename(p))[0].isdigit() else -1
-              )
-              if betamd_files:
-                  changelog_file = betamd_files[-1]
-          
+
           features = []
           fixes = []
+          credits = []
           description = None
-          image_url = "https://raw.githubusercontent.com/vivizzz007/vivi-music/main/assets/bannerofficial.png"
+          image_url = "https://raw.githubusercontent.com/notarealpie/ViViXtended/vivialpha/assets/bannerofficial.png"
           for ext in ["png", "jpg"]:
               found = False
               for prefix in ["b", "v", ""]:
                   potential_file = f"NEW-UI/update/{prefix}{version_name}.{ext}"
                   if os.path.exists(potential_file):
-                      image_url = f"https://raw.githubusercontent.com/vivizzz007/vivi-music/main/NEW-UI/update/{prefix}{version_name}.{ext}"
+                      image_url = f"https://raw.githubusercontent.com/notarealpie/ViViXtended/vivialpha/NEW-UI/update/{prefix}{version_name}.{ext}"
                       found = True
                       break
               if found:
                   break
-          
+
+          current_section = "auto"
           if os.path.exists(changelog_file):
               with open(changelog_file, 'r', encoding='utf-8') as f:
                   for line in f:
                       line_str = line.strip()
-                      if not line_str or line_str.startswith("#"):
+                      if not line_str:
                           continue
                       if line_str.lower().startswith("description::"):
                           description = line_str[len("description::"):].strip()
                       elif line_str.lower().startswith("image::"):
                           image_url = line_str[len("image::"):].strip()
+                      elif line_str.startswith("#"):
+                          heading = line_str.lstrip("#").strip()
+                          h_lower = heading.lower()
+                          if "credit" in h_lower or "contribut" in h_lower:
+                              current_section = "credits"
+                          elif ("fix" in h_lower or "resolve" in h_lower) and not (
+                              "improvement" in h_lower or "what" in h_lower or "feature" in h_lower
+                          ):
+                              current_section = "fixes"
+                              if line_str.startswith("###") and h_lower not in ("bug fixes", "fixes", "fixes & improvements"):
+                                  fixes.append(f"### {heading}")
+                          elif any(k in h_lower for k in ("improvement", "feature", "what", "vivix", "upstream", "audio", "font", "preset", "ui")):
+                              current_section = "features"
+                              if line_str.startswith("###") and h_lower not in ("improvements", "what's new"):
+                                  features.append(f"### {heading}")
                       else:
-                          clean_line = line_str.lstrip("*-• ").strip()
-                          if "fix" in clean_line.lower() or "resolve" in clean_line.lower():
+                          clean_line = line_str[2:].strip() if line_str.startswith(("- ", "* ", "• ")) else line_str.lstrip("-• ").strip()
+                          if not clean_line:
+                              continue
+                          if current_section == "credits":
+                              credits.append(clean_line)
+                          elif current_section == "fixes":
                               fixes.append(clean_line)
-                          else:
+                          elif current_section == "features":
                               features.append(clean_line)
+                          else:
+                              if "fix" in clean_line.lower() or "resolve" in clean_line.lower():
+                                  fixes.append(clean_line)
+                              else:
+                                  features.append(clean_line)
           else:
               features.append("Bug fixes and performance improvements.")
-              
+
+          feature_bullets = [item for item in features if not item.startswith("#")]
           if not description:
               summary_items = []
-              for feat in features[:3]:
+              for feat in feature_bullets[:3]:
                   val = feat
                   for prefix in ["added new ", "added a ", "added ", "updated new ", "updated ", "new "]:
                       if val.lower().startswith(prefix):
@@ -228,19 +270,19 @@ jobs:
                   if val:
                       val = val[0].lower() + val[1:]
                   summary_items.append(val)
-              
+
               if summary_items:
                   desc_text = "brings " + ", ".join(summary_items)
-                  if len(features) > 3:
+                  if len(feature_bullets) > 3:
                       desc_text += ", and other improvements."
                   else:
                       desc_text += "."
                   if fixes:
                       desc_text += " It also includes several bug fixes."
-                  description = f"VIVI MUSIC b{version_name} {desc_text}"
+                  description = f"ViViX b{version_name} {desc_text}"
               else:
-                  description = f"VIVI MUSIC b{version_name} brings new updates, features, and bug fixes."
-                  
+                  description = f"ViViX b{version_name} brings new updates, features, and bug fixes."
+
           changelog_sections = []
           if features:
               changelog_sections.append({
@@ -252,23 +294,28 @@ jobs:
                   "title": "Fixes & Improvements",
                   "items": fixes
               })
-              
+          if credits:
+              changelog_sections.append({
+                  "title": "Credits & Contributions",
+                  "items": credits
+              })
+
           changelog_sections.append({
               "title": "Support",
               "items": [
-                  "Support development on Ko-fi: https://ko-fi.com/vividhpashokan",
-                  "Support via UPI: vividhpashokan@axl",
-                  "Support via PayPal: https://www.paypal.me/vividhpashokan"
+                  "Support upstream Vivi Music development on Ko-fi: https://ko-fi.com/vividhpashokan",
+                  "Support upstream Vivi Music via UPI: vividhpashokan@axl",
+                  "Support upstream Vivi Music via PayPal: https://www.paypal.me/vividhpashokan"
               ]
           })
-              
+
           data = {
               "version": version_name,
               "description": description,
               "image": image_url,
               "changelog": changelog_sections
           }
-          
+
           with open("release_assets/changelog.json", "w", encoding="utf-8") as f:
               json.dump(data, f, indent=2)
 
@@ -279,19 +326,16 @@ jobs:
           VERSION_CODE="${{ needs.check_version.outputs.version_code }}"
           VERSION_NAME="${{ needs.check_version.outputs.version_name }}"
           NOTES_FILE="Changelog/Betamd/${VERSION_CODE}.md"
-          if [ ! -f "$NOTES_FILE" ]; then
-            NOTES_FILE=$(ls -1 Changelog/Betamd/*.md 2>/dev/null | sort -V | tail -n 1)
-          fi
-
-          if [ -n "$NOTES_FILE" ] && [ -f "$NOTES_FILE" ]; then
-            cat "$NOTES_FILE" > release_notes.txt
+          
+          if [ -f "$NOTES_FILE" ]; then
+            grep -viE '^(description|image)::' "$NOTES_FILE" > release_notes.txt || cat "$NOTES_FILE" > release_notes.txt
           else
             echo "Release b$VERSION_NAME" > release_notes.txt
           fi
-          echo -e "\n\n☕ Support development on Ko-fi: https://ko-fi.com/vividhpashokan\n💸 Support via UPI: vividhpashokan@axl\n💳 Support via PayPal: https://www.paypal.me/vividhpashokan" >> release_notes.txt
+          echo -e "\n\n☕ Support upstream Vivi Music on Ko-fi: https://ko-fi.com/vividhpashokan\n💸 Support via UPI: vividhpashokan@axl\n💳 Support via PayPal: https://www.paypal.me/vividhpashokan" >> release_notes.txt
           
           gh release create "b$VERSION_NAME" release_assets/* \
-            --title "VIVI-GITHUB-DROID b$VERSION_NAME" \
+            --title "ViViX b$VERSION_NAME" \
             --notes-file release_notes.txt \
             --prerelease \
-            --target alphav2
+            --target "${{ github.ref_name }}"
