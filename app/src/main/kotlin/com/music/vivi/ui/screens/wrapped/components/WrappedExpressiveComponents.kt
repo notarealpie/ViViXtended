@@ -176,6 +176,7 @@ fun Modifier.wrappedStaggeredEntrance(
     delayMillis: Int = 0,
     reducedMotion: Boolean = rememberReducedMotion(),
     offsetYPx: Float = 42f,
+    targetRotation: Float = 0f,
 ): Modifier {
     val progress = remember { Animatable(if (reducedMotion) 1f else 0f) }
 
@@ -205,6 +206,11 @@ fun Modifier.wrappedStaggeredEntrance(
         val s = 0.93f + 0.07f * p
         scaleX = s
         scaleY = s
+        rotationZ = targetRotation + (1f - p) * when {
+            targetRotation > 0f -> 6f
+            targetRotation < 0f -> -6f
+            else -> 0f
+        }
     }
 }
 
@@ -247,14 +253,21 @@ fun WrappedChapterPill(
     @DrawableRes iconRes: Int,
     modifier: Modifier = Modifier,
     badgeShape: Shape = MaterialShapes.Cookie6Sided.toShape(),
+    tiltDegrees: Float = 0f,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    badgeContainerColor: Color = MaterialTheme.colorScheme.primary,
+    badgeContentColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            if (tiltDegrees != 0f) rotationZ = tiltDegrees
+        },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-        shadowElevation = 2.dp,
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(1.5.dp, badgeContainerColor.copy(alpha = 0.34f)),
+        shadowElevation = 4.dp,
     ) {
         Row(
             modifier = Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
@@ -264,20 +277,21 @@ fun WrappedChapterPill(
             Box(
                 modifier = Modifier
                     .size(28.dp)
+                    .graphicsLayer { rotationZ = if (tiltDegrees >= 0f) -6f else 6f }
                     .clip(badgeShape)
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(badgeContainerColor),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = badgeContentColor,
                     modifier = Modifier.size(15.dp),
                 )
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                 maxLines = 1,
             )
         }
@@ -474,12 +488,12 @@ fun WrappedVinylDisc(
                 drawCircle(
                     brush = Brush.sweepGradient(
                         0.0f to Color.Transparent,
-                        0.08f to accent.copy(alpha = 0.24f),
-                        0.16f to Color.White.copy(alpha = 0.14f),
+                        0.08f to accent.copy(alpha = 0.34f),
+                        0.16f to Color.White.copy(alpha = 0.20f),
                         0.26f to Color.Transparent,
                         0.56f to Color.Transparent,
-                        0.64f to accent.copy(alpha = 0.20f),
-                        0.72f to Color.White.copy(alpha = 0.12f),
+                        0.64f to accent.copy(alpha = 0.28f),
+                        0.72f to Color.White.copy(alpha = 0.16f),
                         0.82f to Color.Transparent,
                         1.0f to Color.Transparent,
                         center = center,
@@ -534,6 +548,7 @@ fun WrappedVinylDisc(
             shape = RoundedCornerShape(badgeCorner),
             color = accent,
             contentColor = MaterialTheme.colorScheme.onPrimary,
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest),
             shadowElevation = 4.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -579,14 +594,26 @@ fun WrappedProportionRow(
         1 -> MaterialShapes.Cookie6Sided.toShape()
         else -> MaterialShapes.Sunny.toShape()
     }
+    val rankBg = when (rank % 3) {
+        0 -> MaterialTheme.colorScheme.secondaryContainer
+        1 -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.primaryContainer
+    }
+    val rankFg = when (rank % 3) {
+        0 -> MaterialTheme.colorScheme.onSecondaryContainer
+        1 -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val rankTilt = if (rank % 2 == 0) -7f else 7f
     val strokePx = with(LocalDensity.current) { 5.dp.toPx() }
     val barStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
         contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
     ) {
         Row(
             modifier = Modifier
@@ -596,16 +623,17 @@ fun WrappedProportionRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(30.dp)
+                    .graphicsLayer { rotationZ = rankTilt }
                     .clip(rankShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(rankBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "$rank",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = rankFg,
                         fontFeatureSettings = "tnum",
                     ),
                     textAlign = TextAlign.Center,
@@ -639,15 +667,21 @@ fun WrappedProportionRow(
                         modifier = Modifier.weight(1f),
                     )
                     if (trailing.isNotBlank()) {
-                        Text(
-                            text = trailing,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            maxLines = 1,
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = rankBg.copy(alpha = 0.85f),
+                            contentColor = rankFg,
+                        ) {
+                            Text(
+                                text = trailing,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 if (subtitle.isNotBlank()) {

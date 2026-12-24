@@ -192,14 +192,16 @@ fun WrappedScreen(
     val togglePreviewAudio: () -> Unit = {
         val nextMuted = audioService.toggleMute()
         if (!nextMuted) {
+            isManuallyPaused = false
             playerConnection?.player?.pause()
             audioService.playTrack(state.trackMap[currentScreen])
         }
     }
 
-    // Only stream/decode preview audio after the user explicitly unmutes.
+    // Stream preview audio automatically while unmuted once Wrapped data is ready.
     LaunchedEffect(pagerState, state.loadState, state.trackMap, pages, isMuted) {
         if (isMuted || state.loadState !is WrappedLoadState.Ready) return@LaunchedEffect
+        playerConnection?.player?.pause()
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { index ->
@@ -433,35 +435,51 @@ fun WrappedScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                            shadowElevation = 2.dp,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            Surface(
+                                modifier = Modifier.graphicsLayer { rotationZ = -4f },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)),
+                                shadowElevation = 4.dp,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(MaterialShapes.Sunny.toShape())
-                                        .background(MaterialTheme.colorScheme.primary),
-                                )
-                                val badgeText = if (state.loadState is WrappedLoadState.Ready) {
-                                    "${WrappedConstants.YEAR} \u2022 ${currentPage + 1}/${pages.size}"
-                                } else {
-                                    "${WrappedConstants.YEAR} Wrapped"
-                                }
                                 Text(
-                                    text = badgeText,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.Bold,
+                                    text = "${WrappedConstants.YEAR}",
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = "tnum",
                                     ),
+                                )
+                            }
+
+                            if (state.loadState is WrappedLoadState.Ready) {
+                                Surface(
+                                    modifier = Modifier.graphicsLayer { rotationZ = 2f },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                                    shadowElevation = 2.dp,
+                                ) {
+                                    Text(
+                                        text = "${currentPage + 1} / ${pages.size}",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "Wrapped",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -473,7 +491,7 @@ fun WrappedScreen(
                                     shapes = IconButtonDefaults.shapes(),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = if (isMuted) {
-                                            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f)
+                                            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f)
                                         } else {
                                             MaterialTheme.colorScheme.primary
                                         },
@@ -497,7 +515,7 @@ fun WrappedScreen(
                                 onClick = onClose,
                                 shapes = IconButtonDefaults.shapes(),
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                 ),
                                 modifier = Modifier.size(48.dp),
@@ -538,11 +556,11 @@ fun WrappedScreen(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f),
+                        shape = RoundedCornerShape(32.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
-                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                        shadowElevation = 8.dp,
                     ) {
                         Column(
                             modifier = Modifier

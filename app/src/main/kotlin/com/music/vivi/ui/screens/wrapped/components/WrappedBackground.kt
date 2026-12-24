@@ -67,17 +67,17 @@ fun WrappedBackground(
     val topTarget = if (isPureBlack) {
         Color.Black
     } else {
-        lerp(scheme.primaryContainer, accentColor, 0.24f)
+        lerp(scheme.primaryContainer, accentColor, 0.36f)
     }
     val midTarget = if (isPureBlack) {
-        lerp(Color.Black, accentColor, 0.14f)
+        lerp(Color.Black, accentColor, 0.16f)
     } else {
-        lerp(scheme.surfaceContainerHigh, secondaryColor, 0.18f)
+        lerp(scheme.surfaceContainerHigh, secondaryColor, 0.28f)
     }
     val bottomTarget = if (isPureBlack) {
         Color.Black
     } else {
-        lerp(scheme.tertiaryContainer, tertiaryColor, 0.22f)
+        lerp(scheme.tertiaryContainer, tertiaryColor, 0.34f)
     }
 
     val animatedTop by animateColorAsState(topTarget, colorSpec, label = "wrappedTop")
@@ -140,7 +140,7 @@ fun WrappedBackground(
         )
     }
 
-    val shapeAlphaScale = if (isPureBlack) 0.55f else 1f
+    val shapeAlphaScale = if (isPureBlack) 0.62f else 1f
 
     Box(
         modifier = modifier
@@ -167,7 +167,7 @@ fun WrappedBackground(
             )
 
             // Upper-right oversized morphing burst
-            val topSize = w * 1.15f
+            val topSize = w * 1.18f
             val topCx = w * 0.88f + sin(angle) * w * 0.06f - ((parallaxX % 1f) * w * 0.16f)
             val topCy = h * 0.10f + cos(angle) * h * 0.03f
             drawTransformedMorph(
@@ -177,14 +177,14 @@ fun WrappedBackground(
                 centerY = topCy,
                 diameter = topSize,
                 rotationDegrees = spin * 0.65f,
-                color = animatedAccent.copy(alpha = 0.26f * shapeAlphaScale),
+                color = animatedAccent.copy(alpha = 0.34f * shapeAlphaScale),
                 androidPath = scratchAndroidPath,
                 bounds = scratchBounds,
                 matrix = scratchMatrix,
             )
 
             // Lower-left layered morphing clover/puffy shape
-            val botSize = w * 1.20f
+            val botSize = w * 1.24f
             val botCx = w * 0.12f + cos(angle) * w * 0.05f + ((parallaxX % 1f) * w * 0.12f)
             val botCy = h * 0.90f + sin(angle) * h * 0.035f
             drawTransformedMorph(
@@ -194,14 +194,14 @@ fun WrappedBackground(
                 centerY = botCy,
                 diameter = botSize,
                 rotationDegrees = -spin * 0.45f,
-                color = animatedSecondary.copy(alpha = 0.24f * shapeAlphaScale),
+                color = animatedSecondary.copy(alpha = 0.30f * shapeAlphaScale),
                 androidPath = scratchAndroidPath,
                 bounds = scratchBounds,
                 matrix = scratchMatrix,
             )
 
             // Soft mid-field floating morphing accent
-            val midSize = w * 0.62f
+            val midSize = w * 0.66f
             val midCx = w * 0.22f + sin(angle + 1.4f) * w * 0.12f
             val midCy = h * 0.42f + cos(angle + 0.8f) * h * 0.05f
             drawTransformedMorph(
@@ -211,7 +211,7 @@ fun WrappedBackground(
                 centerY = midCy,
                 diameter = midSize,
                 rotationDegrees = spin * 0.9f + 22f,
-                color = animatedTertiary.copy(alpha = 0.18f * shapeAlphaScale),
+                color = animatedTertiary.copy(alpha = 0.24f * shapeAlphaScale),
                 androidPath = scratchAndroidPath,
                 bounds = scratchBounds,
                 matrix = scratchMatrix,
@@ -221,13 +221,13 @@ fun WrappedBackground(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        animatedAccent.copy(alpha = 0.18f * shapeAlphaScale),
+                        animatedAccent.copy(alpha = 0.24f * shapeAlphaScale),
                         Color.Transparent,
                     ),
                     center = Offset(w * 0.50f, h * 0.44f),
-                    radius = w * 0.78f,
+                    radius = w * 0.82f,
                 ),
-                radius = w * 0.78f,
+                radius = w * 0.82f,
                 center = Offset(w * 0.50f, h * 0.44f),
             )
         }

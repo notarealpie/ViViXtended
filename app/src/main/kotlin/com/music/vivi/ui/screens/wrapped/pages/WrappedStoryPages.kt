@@ -69,8 +69,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -300,14 +302,20 @@ fun WrappedIntroPage(
 
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-                contentColor = MaterialTheme.colorScheme.primary,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-                modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 90, reducedMotion = reducedMotion),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)),
+                shadowElevation = 4.dp,
+                modifier = Modifier.wrappedStaggeredEntrance(
+                    isVisible,
+                    delayMillis = 90,
+                    reducedMotion = reducedMotion,
+                    targetRotation = -4f,
+                ),
             ) {
                 Text(
                     text = "${WrappedConstants.YEAR} Wrapped",
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp),
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.ExtraBold,
                         fontFeatureSettings = "tnum",
@@ -404,6 +412,7 @@ fun WrappedTimePage(
             label = stringResource(R.string.total_listening_time),
             iconRes = R.drawable.headphones,
             badgeShape = MaterialShapes.Sunny.toShape(),
+            tiltDegrees = -2.5f,
             modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
         )
 
@@ -415,9 +424,9 @@ fun WrappedTimePage(
         ) {
             Box(
                 modifier = Modifier
-                    .size(214.dp)
+                    .size(226.dp)
                     .clip(haloMorph.shape)
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)),
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)),
             )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -438,15 +447,23 @@ fun WrappedTimePage(
                 )
                 Spacer(Modifier.height(6.dp))
                 val displayMinutes = animatedMinutes.value.roundToLong().coerceIn(0L, state.totalMinutes.coerceAtLeast(0L))
-                Text(
-                    text = stringResource(R.string.wrapped_minutes_exact, formatter.format(displayMinutes)),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                    ),
+                Surface(
+                    modifier = Modifier.graphicsLayer { rotationZ = 2.5f },
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center,
-                )
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 2.dp,
+                ) {
+                    Text(
+                        text = stringResource(R.string.wrapped_minutes_exact, formatter.format(displayMinutes)),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
 
@@ -454,15 +471,21 @@ fun WrappedTimePage(
 
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-            modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 160, reducedMotion = reducedMotion),
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+            shadowElevation = 3.dp,
+            modifier = Modifier.wrappedStaggeredEntrance(
+                isVisible,
+                delayMillis = 160,
+                reducedMotion = reducedMotion,
+                targetRotation = 1.2f,
+            ),
         ) {
             Text(
                 text = quip,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 textAlign = TextAlign.Center,
             )
         }
@@ -471,14 +494,17 @@ fun WrappedTimePage(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             TimeStatTile(
                 iconRes = R.drawable.music_note,
                 count = formatter.format(state.uniqueSongCount),
                 label = stringResource(R.string.songs),
                 badgeShape = MaterialShapes.Cookie4Sided.toShape(),
-                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 10.dp, bottomEnd = 10.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                badgeTilt = -8f,
                 modifier = Modifier
                     .weight(1f)
                     .wrappedStaggeredEntrance(isVisible, delayMillis = 220, reducedMotion = reducedMotion),
@@ -488,7 +514,10 @@ fun WrappedTimePage(
                 count = formatter.format(state.uniqueArtistCount),
                 label = stringResource(R.string.artists),
                 badgeShape = MaterialShapes.Cookie6Sided.toShape(),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(10.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                badgeTilt = 6f,
                 modifier = Modifier
                     .weight(1f)
                     .wrappedStaggeredEntrance(isVisible, delayMillis = 270, reducedMotion = reducedMotion),
@@ -498,7 +527,10 @@ fun WrappedTimePage(
                 count = formatter.format(state.uniqueAlbumCount),
                 label = stringResource(R.string.albums),
                 badgeShape = MaterialShapes.Sunny.toShape(),
-                shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp),
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                badgeTilt = -5f,
                 modifier = Modifier
                     .weight(1f)
                     .wrappedStaggeredEntrance(isVisible, delayMillis = 320, reducedMotion = reducedMotion),
@@ -514,13 +546,17 @@ private fun TimeStatTile(
     label: String,
     badgeShape: Shape,
     shape: Shape,
+    containerColor: Color,
+    contentColor: Color,
+    badgeTilt: Float,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier,
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = 2.dp,
     ) {
         Column(
             modifier = Modifier
@@ -531,16 +567,17 @@ private fun TimeStatTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
+                    .graphicsLayer { rotationZ = badgeTilt }
                     .clip(badgeShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .background(contentColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(17.dp),
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
                 )
             }
             Text(
@@ -553,8 +590,8 @@ private fun TimeStatTile(
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = contentColor.copy(alpha = 0.80f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -595,6 +632,7 @@ fun WrappedVinylSpotlightPage(
             label = eyebrow,
             iconRes = eyebrowIconRes,
             badgeShape = sealShape,
+            tiltDegrees = 2.2f,
             modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
         )
 
@@ -614,22 +652,26 @@ fun WrappedVinylSpotlightPage(
                 onTogglePlay = onTogglePlay,
                 size = 248.dp,
             )
-            Box(
+            Surface(
                 modifier = Modifier
                     .offset(x = 8.dp, y = (-6).dp)
-                    .size(58.dp)
-                    .clip(sealShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
+                    .size(60.dp)
+                    .graphicsLayer { rotationZ = 10f },
+                shape = sealShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest),
+                shadowElevation = 4.dp,
             ) {
-                Text(
-                    text = "#1",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "#1",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                }
             }
         }
 
@@ -678,6 +720,7 @@ fun WrappedSpotlightPage(
             label = eyebrow,
             iconRes = eyebrowIconRes,
             badgeShape = sealShape,
+            tiltDegrees = -2.2f,
             modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
         )
 
@@ -699,22 +742,26 @@ fun WrappedSpotlightPage(
                 strokeWidth = 5.dp,
                 gap = 12.dp,
             )
-            Box(
+            Surface(
                 modifier = Modifier
                     .offset(x = 8.dp, y = (-6).dp)
-                    .size(58.dp)
-                    .clip(sealShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
+                    .size(60.dp)
+                    .graphicsLayer { rotationZ = -9f },
+                shape = sealShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest),
+                shadowElevation = 4.dp,
             ) {
-                Text(
-                    text = "#1",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "#1",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                }
             }
         }
 
@@ -785,14 +832,24 @@ private fun SpotlightDetailCard(
                 }
                 if (durationLabel != null || playsCount > 0) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (durationLabel != null) {
-                            StatBadge(text = durationLabel)
+                            StatBadge(
+                                text = durationLabel,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tiltDegrees = -2.5f,
+                            )
                         }
                         if (playsCount > 0) {
-                            StatBadge(text = stringResource(R.string.wrapped_plays_count, playsCount))
+                            StatBadge(
+                                text = stringResource(R.string.wrapped_plays_count, playsCount),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                tiltDegrees = 2.5f,
+                            )
                         }
                     }
                 }
@@ -802,17 +859,26 @@ private fun SpotlightDetailCard(
 }
 
 @Composable
-private fun StatBadge(text: String) {
+private fun StatBadge(
+    text: String,
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+    tiltDegrees: Float = 0f,
+) {
     Surface(
+        modifier = Modifier.graphicsLayer {
+            if (tiltDegrees != 0f) rotationZ = tiltDegrees
+        },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = 2.dp,
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
             style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 fontFeatureSettings = "tnum",
             ),
             maxLines = 1,
@@ -839,6 +905,7 @@ fun WrappedRankedListPage(
     sealShape: Shape,
     @DrawableRes fallbackIconRes: Int,
     isVisible: Boolean,
+    pillTiltDegrees: Float = 0f,
 ) {
     val reducedMotion = rememberReducedMotion()
     val maxTime = remember(entries) { entries.maxOfOrNull { it.timeMs }?.coerceAtLeast(1L) ?: 1L }
@@ -848,6 +915,7 @@ fun WrappedRankedListPage(
             label = heading,
             iconRes = iconRes,
             badgeShape = sealShape,
+            tiltDegrees = pillTiltDegrees,
             modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
         )
 
@@ -861,17 +929,19 @@ fun WrappedRankedListPage(
                 .fillMaxWidth()
                 .wrappedStaggeredEntrance(isVisible, delayMillis = 70, reducedMotion = reducedMotion),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 4.dp,
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .offset(x = 24.dp, y = 24.dp)
-                        .size(92.dp)
+                        .size(98.dp)
+                        .graphicsLayer { rotationZ = 16f }
                         .clip(sealShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                        .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)),
                 )
                 Row(
                     modifier = Modifier
@@ -881,9 +951,10 @@ fun WrappedRankedListPage(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(44.dp)
+                            .graphicsLayer { rotationZ = -8f }
                             .clip(sealShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(MaterialTheme.colorScheme.onPrimary),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -892,7 +963,7 @@ fun WrappedRankedListPage(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = "tnum",
                             ),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     Spacer(Modifier.width(12.dp))
@@ -902,8 +973,8 @@ fun WrappedRankedListPage(
                         shape = artworkShape,
                         fallbackIconRes = fallbackIconRes,
                         size = 64.dp,
-                        placeholderContainer = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
-                        placeholderTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        placeholderContainer = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                        placeholderTint = MaterialTheme.colorScheme.onPrimary,
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(
@@ -920,7 +991,7 @@ fun WrappedRankedListPage(
                             Text(
                                 text = lead.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -929,10 +1000,10 @@ fun WrappedRankedListPage(
                             Text(
                                 text = formatExpressiveDuration(lead.timeMs),
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.ExtraBold,
                                     fontFeatureSettings = "tnum",
                                 ),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onPrimary,
                             )
                         }
                     }
@@ -992,6 +1063,7 @@ fun WrappedTopSongsPage(songs: List<SongWithStats>, isVisible: Boolean) {
         sealShape = MaterialShapes.Sunny.toShape(),
         fallbackIconRes = R.drawable.music_note,
         isVisible = isVisible,
+        pillTiltDegrees = -2f,
     )
 }
 
@@ -1017,6 +1089,7 @@ fun WrappedTopArtistsPage(artists: List<Artist>, isVisible: Boolean) {
         sealShape = MaterialShapes.Cookie6Sided.toShape(),
         fallbackIconRes = R.drawable.person,
         isVisible = isVisible,
+        pillTiltDegrees = 2f,
     )
 }
 
@@ -1042,6 +1115,7 @@ fun WrappedAlbumsPage(albums: List<Album>, isVisible: Boolean) {
         sealShape = MaterialShapes.SoftBurst.toShape(),
         fallbackIconRes = R.drawable.album,
         isVisible = isVisible,
+        pillTiltDegrees = -1.8f,
     )
 }
 
@@ -1072,6 +1146,7 @@ fun WrappedPlaylistPage(
             label = stringResource(R.string.wrapped_playlist_title, WrappedConstants.YEAR.toString()),
             iconRes = R.drawable.playlist_library,
             badgeShape = MaterialShapes.Cookie6Sided.toShape(),
+            tiltDegrees = 2f,
             modifier = Modifier.wrappedStaggeredEntrance(isVisible, delayMillis = 0, reducedMotion = reducedMotion),
         )
 
@@ -1082,18 +1157,20 @@ fun WrappedPlaylistPage(
                 .fillMaxWidth()
                 .wrappedStaggeredEntrance(isVisible, delayMillis = 80, reducedMotion = reducedMotion),
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.90f),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)),
+            shadowElevation = 4.dp,
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .offset(x = 28.dp, y = 24.dp)
-                        .size(124.dp)
+                        .size(132.dp)
+                        .graphicsLayer { rotationZ = -12f }
                         .clip(MaterialShapes.Puffy.toShape())
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                 )
                 Column(
                     modifier = Modifier
@@ -1101,14 +1178,35 @@ fun WrappedPlaylistPage(
                         .padding(WrappedSpacing.Lg),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Image(
-                        painter = painterResource(id = imageRes),
-                        contentDescription = stringResource(R.string.album_cover_desc),
-                        modifier = Modifier
-                            .size(220.dp)
-                            .clip(coverMorph.shape),
-                        contentScale = ContentScale.Crop,
-                    )
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Image(
+                            painter = painterResource(id = imageRes),
+                            contentDescription = stringResource(R.string.album_cover_desc),
+                            modifier = Modifier
+                                .size(220.dp)
+                                .clip(coverMorph.shape),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .offset(x = 8.dp, y = (-6).dp)
+                                .size(48.dp)
+                                .graphicsLayer { rotationZ = 12f },
+                            shape = MaterialShapes.Sunny.toShape(),
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            border = BorderStroke(2.dp, MaterialTheme.colorScheme.surfaceContainerLowest),
+                            shadowElevation = 4.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.music_note),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(18.dp))
                     Text(
                         text = stringResource(R.string.wrapped_playlist_ready),
@@ -1249,6 +1347,12 @@ fun WrappedRecapPage(
                     shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
                     modifier = Modifier.semantics { role = Role.RadioButton },
                 ) {
+                    Icon(
+                        painter = painterResource(R.drawable.grid_view),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.wrapped_card_style_poster),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -1260,6 +1364,12 @@ fun WrappedRecapPage(
                     shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
                     modifier = Modifier.semantics { role = Role.RadioButton },
                 ) {
+                    Icon(
+                        painter = painterResource(R.drawable.album),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.wrapped_card_style_vinyl),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),

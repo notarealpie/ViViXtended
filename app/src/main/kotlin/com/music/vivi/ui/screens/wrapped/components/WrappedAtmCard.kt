@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -115,12 +116,13 @@ private fun WrappedPosterShareCard(
     val topSongTime = remember(topSong?.timeListened) {
         topSong?.timeListened?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
     }
+    val topSongPlays = topSong?.songCountListened ?: 0
     val topAlbumTitle = topAlbum?.title ?: noData
     val topArtistName = topArtist?.artist?.name ?: noData
 
-    val bgTop = if (isPureBlack) Color(0xFF0A0A0D) else lerp(scheme.primaryContainer, scheme.primary, 0.28f)
-    val bgMid = if (isPureBlack) lerp(Color.Black, scheme.primary, 0.14f) else lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, 0.55f)
-    val bgBottom = if (isPureBlack) Color.Black else lerp(scheme.tertiaryContainer, scheme.tertiary, 0.26f)
+    val bgTop = if (isPureBlack) Color(0xFF0A0A0D) else lerp(scheme.primaryContainer, scheme.primary, 0.36f)
+    val bgMid = if (isPureBlack) lerp(Color.Black, scheme.primary, 0.16f) else lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, 0.65f)
+    val bgBottom = if (isPureBlack) Color.Black else lerp(scheme.tertiaryContainer, scheme.tertiary, 0.34f)
     val heroTextColor = if (isPureBlack) scheme.primary else scheme.onPrimaryContainer
 
     Surface(
@@ -129,7 +131,7 @@ private fun WrappedPosterShareCard(
             .widthIn(max = 420.dp)
             .wrapContentHeight(),
         shape = RoundedCornerShape(34.dp),
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.28f)),
+        border = BorderStroke(1.5.dp, scheme.primary.copy(alpha = 0.34f)),
         color = bgMid,
         shadowElevation = 8.dp,
     ) {
@@ -143,17 +145,19 @@ private fun WrappedPosterShareCard(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = 52.dp, y = (-44).dp)
-                    .size(188.dp)
+                    .size(196.dp)
+                    .graphicsLayer { rotationZ = 14f }
                     .clip(softBurstShape)
-                    .background(scheme.primary.copy(alpha = if (isPureBlack) 0.16f else 0.22f)),
+                    .background(scheme.primary.copy(alpha = if (isPureBlack) 0.20f else 0.28f)),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .offset(x = (-48).dp, y = 44.dp)
-                    .size(164.dp)
+                    .size(172.dp)
+                    .graphicsLayer { rotationZ = -12f }
                     .clip(clover8Shape)
-                    .background(scheme.tertiary.copy(alpha = if (isPureBlack) 0.14f else 0.22f)),
+                    .background(scheme.tertiary.copy(alpha = if (isPureBlack) 0.18f else 0.28f)),
             )
 
             Column(
@@ -170,16 +174,18 @@ private fun WrappedPosterShareCard(
                     shape = RoundedCornerShape(26.dp),
                     color = if (isPureBlack) scheme.surfaceContainerHigh else scheme.primary,
                     contentColor = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                    shadowElevation = 4.dp,
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .offset(x = 28.dp, y = 4.dp)
-                                .size(116.dp)
+                                .size(124.dp)
+                                .graphicsLayer { rotationZ = 18f }
                                 .clip(sunnyShape)
                                 .background(
-                                    (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.14f),
+                                    (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
                                 ),
                         )
                         Column(
@@ -188,11 +194,33 @@ private fun WrappedPosterShareCard(
                                 .padding(horizontal = 18.dp, vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.total_listening_time),
-                                style = typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = (if (isPureBlack) scheme.onSurface else scheme.onPrimary).copy(alpha = 0.82f),
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer { rotationZ = -8f }
+                                        .clip(cookie6Shape)
+                                        .background(
+                                            (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.20f),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.headphones),
+                                        contentDescription = null,
+                                        tint = if (isPureBlack) scheme.primary else scheme.onPrimary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.total_listening_time),
+                                    style = typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = (if (isPureBlack) scheme.onSurface else scheme.onPrimary).copy(alpha = 0.88f),
+                                )
+                            }
                             Text(
                                 text = durationText,
                                 style = typography.displaySmall.copy(
@@ -213,21 +241,21 @@ private fun WrappedPosterShareCard(
                                 ShareMetricChip(
                                     value = formatter.format(state.uniqueSongCount),
                                     label = stringResource(R.string.songs),
-                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.18f),
                                     fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 ShareMetricChip(
                                     value = formatter.format(state.uniqueArtistCount),
                                     label = stringResource(R.string.artists),
-                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.18f),
                                     fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 ShareMetricChip(
                                     value = formatter.format(state.uniqueAlbumCount),
                                     label = stringResource(R.string.albums),
-                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.18f),
                                     fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -240,8 +268,9 @@ private fun WrappedPosterShareCard(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    color = scheme.surfaceContainerLowest.copy(alpha = if (isPureBlack) 0.90f else 0.94f),
+                    color = scheme.surfaceContainerLowest.copy(alpha = if (isPureBlack) 0.92f else 0.95f),
                     contentColor = scheme.onSurface,
+                    border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.20f)),
                 ) {
                     Row(
                         modifier = Modifier
@@ -263,8 +292,9 @@ private fun WrappedPosterShareCard(
                             )
                             Box(
                                 modifier = Modifier
-                                    .offset(x = 6.dp, y = (-6).dp)
-                                    .size(30.dp)
+                                    .offset(x = 7.dp, y = (-7).dp)
+                                    .size(32.dp)
+                                    .graphicsLayer { rotationZ = 10f }
                                     .clip(sunnyShape)
                                     .background(scheme.primary),
                                 contentAlignment = Alignment.Center,
@@ -282,13 +312,20 @@ private fun WrappedPosterShareCard(
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(
-                                text = stringResource(R.string.wrapped_card_top_song),
-                                style = typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = scheme.primary,
-                            )
+                            Surface(
+                                modifier = Modifier.graphicsLayer { rotationZ = -2f },
+                                shape = CircleShape,
+                                color = scheme.primaryContainer,
+                                contentColor = scheme.onPrimaryContainer,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.wrapped_card_top_song),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                )
+                            }
                             Text(
                                 text = topSongTitle,
                                 style = typography.titleMedium.copy(
@@ -308,21 +345,35 @@ private fun WrappedPosterShareCard(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (!topSongTime.isNullOrBlank()) {
-                                Text(
-                                    text = topSongTime,
-                                    style = typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    color = scheme.secondary,
-                                )
+                            if (!topSongTime.isNullOrBlank() || topSongPlays > 0) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (!topSongTime.isNullOrBlank()) {
+                                        Text(
+                                            text = topSongTime,
+                                            style = typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = scheme.secondary,
+                                        )
+                                    }
+                                    if (topSongPlays > 0) {
+                                        Text(
+                                            text = stringResource(R.string.wrapped_plays_count, topSongPlays),
+                                            style = typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = scheme.primary,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // Side-by-side Top Artist & Top Album editorial tiles
+                // Side-by-side Top Artist & Top Album editorial tiles with subtle opposing tilts
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -334,10 +385,12 @@ private fun WrappedPosterShareCard(
                         imageDescription = stringResource(R.string.wrapped_artist_image_content_description),
                         artworkShape = clover8Shape,
                         fallbackIconRes = R.drawable.person,
-                        containerColor = scheme.secondaryContainer.copy(alpha = 0.94f),
+                        containerColor = scheme.secondaryContainer.copy(alpha = 0.96f),
                         contentColor = scheme.onSecondaryContainer,
                         context = context,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer { rotationZ = -1.2f },
                     )
                     PosterMiniFeatureTile(
                         label = stringResource(R.string.wrapped_card_top_album),
@@ -346,10 +399,12 @@ private fun WrappedPosterShareCard(
                         imageDescription = stringResource(R.string.album_art_for, topAlbumTitle),
                         artworkShape = archShape,
                         fallbackIconRes = R.drawable.album,
-                        containerColor = scheme.tertiaryContainer.copy(alpha = 0.94f),
+                        containerColor = scheme.tertiaryContainer.copy(alpha = 0.96f),
                         contentColor = scheme.onTertiaryContainer,
                         context = context,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer { rotationZ = 1.2f },
                     )
                 }
 
@@ -374,6 +429,7 @@ private fun WrappedVinylShareCard(
     val cookie9Shape = MaterialShapes.Cookie9Sided.toShape()
     val cookie6Shape = MaterialShapes.Cookie6Sided.toShape()
     val clover8Shape = MaterialShapes.Clover8Leaf.toShape()
+    val archShape = MaterialShapes.Arch.toShape()
     val sunnyShape = MaterialShapes.Sunny.toShape()
 
     val noData = stringResource(R.string.wrapped_no_data)
@@ -387,11 +443,16 @@ private fun WrappedVinylShareCard(
     val topAlbum = state.topAlbum
     val topSongTitle = topSong?.title ?: noData
     val topSongArtist = topSong?.artistName.orEmpty()
+    val topSongTime = remember(topSong?.timeListened) {
+        topSong?.timeListened?.takeIf { it > 0L }?.let(::formatExpressiveDuration)
+    }
+    val topSongPlays = topSong?.songCountListened ?: 0
     val topArtistName = topArtist?.artist?.name ?: noData
     val topAlbumTitle = topAlbum?.title ?: noData
 
-    val bgStart = if (isPureBlack) Color(0xFF0A0A0D) else lerp(scheme.tertiaryContainer, scheme.primary, 0.25f)
-    val bgEnd = if (isPureBlack) Color.Black else lerp(scheme.surfaceContainerLowest, scheme.primaryContainer, 0.55f)
+    val bgStart = if (isPureBlack) Color(0xFF0A0A0D) else lerp(scheme.tertiaryContainer, scheme.primary, 0.32f)
+    val bgMid = if (isPureBlack) lerp(Color.Black, scheme.tertiary, 0.14f) else lerp(scheme.surfaceContainerLowest, scheme.secondaryContainer, 0.50f)
+    val bgEnd = if (isPureBlack) Color.Black else lerp(scheme.primaryContainer, scheme.primary, 0.24f)
     val vinylAccent = scheme.primary
 
     Surface(
@@ -400,29 +461,39 @@ private fun WrappedVinylShareCard(
             .widthIn(max = 420.dp)
             .wrapContentHeight(),
         shape = RoundedCornerShape(34.dp),
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.28f)),
+        border = BorderStroke(1.5.dp, scheme.primary.copy(alpha = 0.34f)),
         color = bgEnd,
         shadowElevation = 8.dp,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(bgStart, bgEnd))),
+                .background(Brush.linearGradient(listOf(bgStart, bgMid, bgEnd))),
         ) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = 42.dp, y = 42.dp)
-                    .size(152.dp)
+                    .size(164.dp)
+                    .graphicsLayer { rotationZ = 15f }
                     .clip(sunnyShape)
-                    .background(scheme.tertiary.copy(alpha = if (isPureBlack) 0.14f else 0.18f)),
+                    .background(scheme.tertiary.copy(alpha = if (isPureBlack) 0.18f else 0.24f)),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-42).dp, y = 78.dp)
+                    .size(124.dp)
+                    .graphicsLayer { rotationZ = -18f }
+                    .clip(clover8Shape)
+                    .background(scheme.secondary.copy(alpha = if (isPureBlack) 0.14f else 0.22f)),
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ShareCardHeader(year = year, logoShape = cookie9Shape)
 
@@ -430,14 +501,14 @@ private fun WrappedVinylShareCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(176.dp),
+                        .height(166.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     // Static vinyl disc tucked behind the sleeve on the right
                     Box(
                         modifier = Modifier
-                            .offset(x = 58.dp)
-                            .size(164.dp),
+                            .offset(x = 56.dp)
+                            .size(156.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -455,12 +526,12 @@ private fun WrappedVinylShareCard(
                             drawCircle(
                                 brush = Brush.sweepGradient(
                                     0.0f to Color.Transparent,
-                                    0.12f to vinylAccent.copy(alpha = 0.28f),
-                                    0.20f to Color.White.copy(alpha = 0.16f),
+                                    0.12f to vinylAccent.copy(alpha = 0.36f),
+                                    0.20f to Color.White.copy(alpha = 0.22f),
                                     0.32f to Color.Transparent,
                                     0.62f to Color.Transparent,
-                                    0.72f to vinylAccent.copy(alpha = 0.22f),
-                                    0.80f to Color.White.copy(alpha = 0.14f),
+                                    0.72f to scheme.tertiary.copy(alpha = 0.28f),
+                                    0.80f to Color.White.copy(alpha = 0.18f),
                                     0.90f to Color.Transparent,
                                     1.0f to Color.Transparent,
                                     center = center,
@@ -484,7 +555,7 @@ private fun WrappedVinylShareCard(
                             contentDescription = stringResource(R.string.wrapped_top_song_album_art_content_description),
                             shape = CircleShape,
                             fallbackIconRes = R.drawable.music_note,
-                            size = 68.dp,
+                            size = 64.dp,
                             placeholderBg = scheme.primaryContainer,
                             placeholderTint = scheme.onPrimaryContainer,
                         )
@@ -496,36 +567,45 @@ private fun WrappedVinylShareCard(
                         )
                     }
 
-                    // Foreground album sleeve square
-                    Surface(
+                    // Foreground album sleeve square with playful record tilt & #1 hype sticker
+                    Box(
                         modifier = Modifier
-                            .offset(x = (-52).dp)
-                            .size(164.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        shadowElevation = 10.dp,
-                        color = scheme.surfaceContainerHigh,
+                            .offset(x = (-50).dp)
+                            .graphicsLayer { rotationZ = -2.5f },
                     ) {
-                        Box(contentAlignment = Alignment.BottomStart) {
+                        Surface(
+                            modifier = Modifier.size(154.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            shadowElevation = 10.dp,
+                            color = scheme.surfaceContainerHigh,
+                        ) {
                             SoftwareArtwork(
                                 context = context,
                                 imageUrl = topSong?.thumbnailUrl?.resize(512, 512),
                                 contentDescription = stringResource(R.string.wrapped_top_song_album_art_content_description),
                                 shape = RoundedCornerShape(22.dp),
                                 fallbackIconRes = R.drawable.music_note,
-                                size = 164.dp,
+                                size = 154.dp,
                                 placeholderBg = scheme.primaryContainer,
                                 placeholderTint = scheme.onPrimaryContainer,
                             )
-                            Surface(
-                                modifier = Modifier.padding(10.dp),
-                                shape = CircleShape,
-                                color = scheme.primary,
-                                contentColor = scheme.onPrimary,
-                            ) {
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .offset(x = (-10).dp, y = (-8).dp)
+                                .size(40.dp)
+                                .graphicsLayer { rotationZ = -10f },
+                            shape = sunnyShape,
+                            color = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                            border = BorderStroke(2.dp, scheme.surfaceContainerLowest),
+                            shadowElevation = 4.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = "#1",
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                    style = typography.labelSmall.copy(
+                                    style = typography.labelMedium.copy(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = "tnum",
                                     ),
@@ -535,120 +615,227 @@ private fun WrappedVinylShareCard(
                     }
                 }
 
-                // Track title + listening time summary panel
+                // Focused #1 Top Song plaque (contains only Top Song metadata, never total listening time)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = scheme.surfaceContainerLowest.copy(alpha = if (isPureBlack) 0.90f else 0.94f),
+                    shape = RoundedCornerShape(22.dp),
+                    color = scheme.surfaceContainerLowest.copy(alpha = if (isPureBlack) 0.92f else 0.95f),
                     contentColor = scheme.onSurface,
+                    border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.20f)),
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Surface(
+                                modifier = Modifier.graphicsLayer { rotationZ = -2f },
+                                shape = CircleShape,
+                                color = scheme.secondaryContainer,
+                                contentColor = scheme.onSecondaryContainer,
+                            ) {
                                 Text(
                                     text = stringResource(R.string.wrapped_card_top_song),
-                                    style = typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = scheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                 )
+                            }
+                            Text(
+                                text = topSongTitle,
+                                style = typography.titleMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.2).sp,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (topSongArtist.isNotBlank()) {
                                 Text(
-                                    text = topSongTitle,
-                                    style = typography.titleMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = (-0.2).sp,
-                                    ),
+                                    text = topSongArtist,
+                                    style = typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = scheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                if (topSongArtist.isNotBlank()) {
+                            }
+                        }
+                        if (!topSongTime.isNullOrBlank() || topSongPlays > 0) {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                if (!topSongTime.isNullOrBlank()) {
+                                    Surface(
+                                        modifier = Modifier.graphicsLayer { rotationZ = 2f },
+                                        shape = CircleShape,
+                                        color = scheme.primaryContainer,
+                                        contentColor = scheme.onPrimaryContainer,
+                                    ) {
+                                        Text(
+                                            text = topSongTime,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                            style = typography.labelSmall.copy(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                if (topSongPlays > 0) {
                                     Text(
-                                        text = topSongArtist,
-                                        style = typography.bodySmall,
+                                        text = stringResource(R.string.wrapped_plays_count, topSongPlays),
+                                        style = typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
                                         color = scheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = scheme.primaryContainer,
-                                contentColor = scheme.onPrimaryContainer,
+                        }
+                    }
+                }
+
+                // Clearly separated Total Listening Time hero card for the whole year
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isPureBlack) scheme.surfaceContainerHigh else scheme.primary,
+                    contentColor = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                    shadowElevation = 4.dp,
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 24.dp, y = (-20).dp)
+                                .size(96.dp)
+                                .graphicsLayer { rotationZ = 20f }
+                                .clip(sunnyShape)
+                                .background(
+                                    (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.16f),
+                                ),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .graphicsLayer { rotationZ = -8f }
+                                            .clip(cookie6Shape)
+                                            .background(
+                                                (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.20f),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.headphones),
+                                            contentDescription = null,
+                                            tint = if (isPureBlack) scheme.primary else scheme.onPrimary,
+                                            modifier = Modifier.size(13.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.total_listening_time),
+                                        style = typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = (if (isPureBlack) scheme.onSurface else scheme.onPrimary).copy(alpha = 0.90f),
+                                    )
+                                }
                                 Text(
                                     text = durationText,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    style = typography.titleSmall.copy(
+                                    style = typography.headlineSmall.copy(
                                         fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = (-0.8).sp,
                                         fontFeatureSettings = "tnum",
                                     ),
+                                    color = if (isPureBlack) scheme.primary else scheme.onPrimary,
                                     maxLines = 1,
                                 )
                             }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            VinylCompactCallout(
-                                label = stringResource(R.string.wrapped_card_top_artist),
-                                value = topArtistName,
-                                imageUrl = topArtist?.artist?.thumbnailUrl?.resize(160, 160),
-                                imageDescription = stringResource(R.string.wrapped_artist_image_content_description),
-                                shape = clover8Shape,
-                                fallbackIconRes = R.drawable.person,
-                                context = context,
-                                modifier = Modifier.weight(1f),
-                            )
-                            VinylCompactCallout(
-                                label = stringResource(R.string.wrapped_card_top_album),
-                                value = topAlbumTitle,
-                                imageUrl = topAlbum?.thumbnailUrl?.resize(160, 160),
-                                imageDescription = stringResource(R.string.album_art_for, topAlbumTitle),
-                                shape = RoundedCornerShape(10.dp),
-                                fallbackIconRes = R.drawable.album,
-                                context = context,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ShareMetricChip(
-                                value = formatter.format(state.uniqueSongCount),
-                                label = stringResource(R.string.songs),
-                                bg = scheme.surfaceContainerHigh,
-                                fg = scheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ShareMetricChip(
-                                value = formatter.format(state.uniqueArtistCount),
-                                label = stringResource(R.string.artists),
-                                bg = scheme.surfaceContainerHigh,
-                                fg = scheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ShareMetricChip(
-                                value = formatter.format(state.uniqueAlbumCount),
-                                label = stringResource(R.string.albums),
-                                bg = scheme.surfaceContainerHigh,
-                                fg = scheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                ShareMetricChip(
+                                    value = formatter.format(state.uniqueSongCount),
+                                    label = stringResource(R.string.songs),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.18f),
+                                    fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ShareMetricChip(
+                                    value = formatter.format(state.uniqueArtistCount),
+                                    label = stringResource(R.string.artists),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.18f),
+                                    fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ShareMetricChip(
+                                    value = formatter.format(state.uniqueAlbumCount),
+                                    label = stringResource(R.string.albums),
+                                    bg = (if (isPureBlack) scheme.primary else scheme.onPrimary).copy(alpha = 0.18f),
+                                    fg = if (isPureBlack) scheme.onSurface else scheme.onPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
+                }
+
+                // Side-by-side Top Artist & Top Album callouts in vibrant tonal containers
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VinylCompactCallout(
+                        label = stringResource(R.string.wrapped_card_top_artist),
+                        value = topArtistName,
+                        imageUrl = topArtist?.artist?.thumbnailUrl?.resize(160, 160),
+                        imageDescription = stringResource(R.string.wrapped_artist_image_content_description),
+                        shape = clover8Shape,
+                        fallbackIconRes = R.drawable.person,
+                        containerColor = scheme.secondaryContainer.copy(alpha = 0.96f),
+                        contentColor = scheme.onSecondaryContainer,
+                        context = context,
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer { rotationZ = -1f },
+                    )
+                    VinylCompactCallout(
+                        label = stringResource(R.string.wrapped_card_top_album),
+                        value = topAlbumTitle,
+                        imageUrl = topAlbum?.thumbnailUrl?.resize(160, 160),
+                        imageDescription = stringResource(R.string.album_art_for, topAlbumTitle),
+                        shape = archShape,
+                        fallbackIconRes = R.drawable.album,
+                        containerColor = scheme.tertiaryContainer.copy(alpha = 0.96f),
+                        contentColor = scheme.onTertiaryContainer,
+                        context = context,
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer { rotationZ = 1f },
+                    )
                 }
 
                 ShareCardFooter(year = year, stampShape = cookie6Shape)
@@ -704,9 +891,12 @@ private fun ShareCardHeader(
         }
 
         Surface(
+            modifier = Modifier.graphicsLayer { rotationZ = 5f },
             shape = CircleShape,
             color = scheme.primary,
             contentColor = scheme.onPrimary,
+            border = BorderStroke(1.5.dp, scheme.surfaceContainerLowest.copy(alpha = 0.85f)),
+            shadowElevation = 3.dp,
         ) {
             Text(
                 text = "$year",
@@ -786,6 +976,7 @@ private fun ShareCardFooter(
             Box(
                 modifier = Modifier
                     .size(30.dp)
+                    .graphicsLayer { rotationZ = -8f }
                     .clip(stampShape)
                     .background(scheme.primaryContainer),
                 contentAlignment = Alignment.Center,
@@ -909,17 +1100,18 @@ private fun VinylCompactCallout(
     imageDescription: String,
     shape: Shape,
     @DrawableRes fallbackIconRes: Int,
+    containerColor: Color,
+    contentColor: Color,
     context: Context,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = scheme.surfaceContainerHigh,
-        contentColor = scheme.onSurface,
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        contentColor = contentColor,
     ) {
         Row(
             modifier = Modifier
@@ -935,19 +1127,24 @@ private fun VinylCompactCallout(
                 shape = shape,
                 fallbackIconRes = fallbackIconRes,
                 size = 34.dp,
-                placeholderBg = scheme.primaryContainer,
-                placeholderTint = scheme.onPrimaryContainer,
+                placeholderBg = contentColor.copy(alpha = 0.14f),
+                placeholderTint = contentColor.copy(alpha = 0.78f),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
-                    style = typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                    color = scheme.onSurfaceVariant,
+                    style = typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = contentColor.copy(alpha = 0.80f),
                     maxLines = 1,
                 )
                 Text(
                     text = value,
-                    style = typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    style = typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
